@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>考试助手 · 建行学习</title>
+  <link rel="stylesheet" href="/static/style.css?v=20261130b">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#4a7bff">
+  <link rel="apple-touch-icon" href="/static/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js"));}</script>
+</head>
+<body>
+
+<div class="sidebar-mask" id="sidebarMask"></div>
+<aside class="sidebar" id="sidebar">
+  <div class="sb-user">
+    <div class="sb-user-name">{{ cn_name }}</div>
+    <div class="sb-user-sub">建行学习</div>
+  </div>
+
+  <a class="mb-card" id="memberCard" href="/redeem"></a>
+  <nav class="sb-nav">
+    <a class="sb-item" href="/"><span class="sb-ico">🏠</span>主页</a>
+    <div class="sb-group">
+      <div class="sb-item parent"><span class="sb-ico">📘</span>集中培训<span class="sb-caret">▾</span></div>
+      <div class="sb-submenu">
+        <a class="sb-subitem" href="/workshops">专题班</a>
+        <a class="sb-subitem" href="/camps">训练营</a>
+      </div>
+    </div>
+    <div class="sb-group">
+      <div class="sb-item parent"><span class="sb-ico">🌐</span>网络自学<span class="sb-caret">▾</span></div>
+      <div class="sb-submenu">
+        <a class="sb-subitem" href="/square/course">课程</a>
+        <a class="sb-subitem" href="/square/wk">微课</a>
+      </div>
+    </div>
+    <div class="sb-group">
+      <div class="sb-item parent"><span class="sb-ico">🎯</span>抓取课程<span class="sb-caret">▾</span></div>
+      <div class="sb-submenu">
+        <a class="sb-subitem" href="/capture">一键抓取</a>
+        <a class="sb-subitem" href="/my-history">历史课程</a>
+      </div>
+    </div>
+    <div class="sb-group">
+      <div class="sb-item parent"><span class="sb-ico">📈</span>营销工具<span class="sb-caret">▾</span></div>
+      <div class="sb-submenu">
+        <a class="sb-subitem" href="/qr-visit">二维码浏览量</a>
+      </div>
+    </div>
+    <div class="sb-group">
+      <div class="sb-item parent"><span class="sb-ico">📝</span>考试助手<span class="sb-caret">▾</span></div>
+      <div class="sb-submenu">
+        <a class="sb-subitem" href="/exam">自动考试</a>
+        <a class="sb-subitem" href="/exam/bank">题库管理</a>
+      </div>
+    </div>
+    <div class="sb-group">
+      <div class="sb-item parent"><span class="sb-ico">⚙️</span>系统设置<span class="sb-caret">▾</span></div>
+      <div class="sb-submenu">
+        <a class="sb-subitem" href="/play-settings">播放设置</a>
+        <a class="sb-subitem" href="/ai-settings">AI 设置</a>
+      </div>
+    </div>
+    <a class="sb-item" href="#" id="openAbout"><span class="sb-ico">ℹ️</span>关于</a>
+  </nav>
+  <button class="sb-logout" id="btnLogout" type="button">退出登录</button>
+</aside>
+
+<div class="main" id="mainArea">
+  <div class="wrap">
+    <header class="main-header">
+      <button class="hamburger" id="btnToggle" type="button" aria-label="菜单">☰</button>
+      <h1>📝 考试助手</h1>
+    </header>
+
+    <!-- 输入链接 -->
+    <section class="card" id="stepInput">
+      <h2>粘贴考试链接</h2>
+      <p class="tip dim">支持建行大学 /ote 考试预览链接（含 examArrangeID 的完整 URL），也支持微信扫码进入考试页的链接（m.u.ccb.com/e1，含 arrangeId）。仅支持<b>不限考试次数且交卷可查看答案</b>的考试：📚攒题模式把答案攒到本地共享题库，🚀直接考试用现成题库只考一场；任何账号攒的题库全员可用。</p>
+      <textarea id="examUrl" rows="3" placeholder="https://u.ccb.com/ote/#/exampreview?examId=...&examArrangeID=...&userExamMapID=..."></textarea>
+      <div class="exam-entry-btns">
+        <button class="btn add-scan" id="btnExamQrPick" type="button">
+          <span class="add-scan-ico">▣</span> 扫码识别
+        </button>
+        <input type="file" id="examQrFile" accept="image/*" hidden>
+        <button class="btn primary" id="btnInspect" type="button">获取考试信息</button>
+        <button class="btn ai-btn" id="btnAiExam" type="button">🤖 AI 拉取答题</button>
+      </div>
+      <p id="examQrHint" class="add-hint">支持粘贴链接，或上传考试二维码自动识别（含微信端考试码）</p>
+      <p class="tip dim ai-hint">「AI 拉取答题」由大模型直接作答，<b>不限考试次数、不要求可查看答案，所有考试都能用</b>（含限次、随机抽题卷）。需先在「系统设置 → AI 设置」配置模型；答案由 AI 生成、不保证满分。</p>
+      <p id="inspectMsg" class="msg"></p>
+    </section>
+
+    <!-- 考试信息（红灯时只剩红框；正常时显示信息+阈值+开始） -->
+    <section class="card hidden" id="stepInfo">
+      <h2 id="examName">考试信息</h2>
+      <div class="exam-meta" id="examMeta"></div>
+
+      <!-- 红灯：直接截断，无成绩/阈值/开始 -->
+      <div id="blockedBox" class="hidden">
+        <p class="exam-block" id="blockReason"></p>
+        <button class="btn" id="btnBack" type="button">返回</button>
+      </div>
+
+      <!-- 正常：先选打法，再展开对应配置 -->
+      <div id="feasibleBox" class="hidden">
+        <p class="tip ok-tip">✅ 该考试<b>不限次数且可查看答案</b>，可以自动作答。请选择作答方式：</p>
+
+        <!-- 模式切换（左=攒题生产者，右=直接消费者） -->
+        <div class="mode-switch" id="modeSwitch">
+          <button type="button" class="mode-tab active" data-mode="farm">
+            <span class="mode-ico">📚</span>
+            <span class="mode-name">攒题模式</span>
+            <span class="mode-desc">随机抽题 · 自动攒题库覆盖率达标再考</span>
+          </button>
+          <button type="button" class="mode-tab" data-mode="direct">
+            <span class="mode-ico">🚀</span>
+            <span class="mode-name">直接考试</span>
+            <span class="mode-desc">用现成题库 · 只考一场不交白卷</span>
+          </button>
+        </div>
+
+        <!-- 攒题模式面板（默认） -->
+        <div class="mode-panel" id="panelFarm">
+          <label class="th-title">目标覆盖率（按分值，达标即自动在该场正式考）</label>
+          <div class="th-options" id="farmTargetOpts">
+            <label class="th-opt"><input type="radio" name="farmTarget" value="95"><span>95%</span></label>
+            <label class="th-opt"><input type="radio" name="farmTarget" value="90"><span>90%</span></label>
+            <label class="th-opt"><input type="radio" name="farmTarget" value="80" checked><span>80% 推荐</span></label>
+            <label class="th-opt"><input type="radio" name="farmTarget" value="60"><span>60%</span></label>
+          </div>
+          <label class="th-title" style="margin-top:14px">攒题节奏</label>
+          <div class="th-options" id="farmPaceOpts">
+            <label class="th-opt"><input type="radio" name="farmFast" value="0" checked><span>🐢 拟真 <em>推荐</em></span></label>
+            <label class="th-opt"><input type="radio" name="farmFast" value="1"><span>⚡ 快速</span></label>
+          </div>
+          <p class="tip dim tip-line" id="farmPaceHint" style="margin-top:6px">🐢 拟真：每场真实作答 1~2 分钟，会的题正常答，每张卷都是合格成绩、无 0 分记录。攒取的题库对所有账号共享。</p>
+          <button class="btn primary block-btn" id="btnFarm" type="button">📚 开始攒题并自动考</button>
+          <p class="tip dim tip-line">适合每场从大题库随机抽题、单场命中率低的考试。会反复考试把答案攒到本地，覆盖率达标后自动正式作答；题库可被其他账号直接使用。</p>
+        </div>
+
+        <!-- 直接考试面板（消费者） -->
+        <div class="mode-panel hidden" id="panelDirect">
+          <!-- 题库来源信息 -->
+          <div id="bankSource" class="bank-source hidden"></div>
+          <div id="bankMissing" class="bank-missing hidden">
+            <span class="bm-ico">📭</span>
+            <div>
+              <b>未检测到本场考试的题库</b>
+              <p>直接考试依赖本地共享题库（任何账号攒过即可）。请先切到「📚 攒题模式」考取题库。</p>
+            </div>
+          </div>
+          <div id="directReady">
+            <div class="exam-threshold">
+              <label class="th-title">成绩目标（题库本场覆盖率达不到将暂停，可改去攒题补库）</label>
+              <div class="th-options" id="thOptions">
+                <label class="th-opt"><input type="radio" name="threshold" value="100" checked><span>💯 必须满分</span></label>
+                <label class="th-opt"><input type="radio" name="threshold" value="95"><span>95% 以上</span></label>
+                <label class="th-opt"><input type="radio" name="threshold" value="90"><span>90% 以上</span></label>
+                <label class="th-opt"><input type="radio" name="threshold" value="0"><span>不限制</span></label>
+              </div>
+            </div>
+            <button class="btn primary block-btn" id="btnStart" type="button">用题库直接考试</button>
+            <p class="tip dim tip-line">直接用本地题库匹配，只考 1 场、不交白卷；开考前会先测本场覆盖率，达不到目标会暂停等你确认。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<!-- ============ 考试全局弹窗（考试中 / 阈值确认 / 完成 / 失败 都在这里） ============ -->
+<div class="exam-modal-mask hidden" id="examModal">
+  <div class="exam-modal">
+    <!-- 考试中 -->
+    <div id="mRunning">
+      <div class="exam-lock-icon" id="mIcon">🔒</div>
+      <h2 id="mTitle">正在考试，请勿退出</h2>
+      <p class="tip" id="mPhase">准备中…</p>
+      <div class="exam-countdown" id="mCountdown">--:--</div>
+      <div class="exam-progress-bar"><div class="exam-progress-fill" id="mProgress"></div></div>
+      <p class="tip dim" id="mDetail"></p>
+      <div id="mFarmInfo" class="hidden farm-live">
+        <div class="farm-stat"><span>已探场次</span><b id="fRound">0</b></div>
+        <div class="farm-stat"><span>本地题库 / 预估总量</span><b id="fPool">-- / --</b></div>
+        <div class="farm-stat"><span>本场新增</span><b id="fNew">0</b></div>
+        <div class="farm-stat"><span>本场覆盖率</span><b id="fCover">--%</b></div>
+        <div class="farm-stat" id="fLastWrap" style="display:none"><span>上一场得分</span><b id="fLast">--</b></div>
+        <div id="fScores" class="farm-trend"></div>
+        <button class="btn" id="btnFarmStop" type="button">本场结束后停止</button>
+      </div>
+      <div id="mConfirm" class="hidden exam-confirm">
+        <p id="mConfirmText" class="exam-block"></p>
+        <button class="btn primary" id="btnForceSubmit" type="button">仍按当前结果交卷</button>
+        <button class="btn" id="btnToFarm" type="button" style="border-color:#4a7bff;color:#3a63d8">📚 取消，去攒题补库</button>
+        <button class="btn btn-ghost" id="btnCancelExam" type="button">仅取消，不操作</button>
+      </div>
+    </div>
+
+    <!-- 完成 -->
+    <div id="mDone" class="hidden">
+      <div class="exam-lock-icon">🎉</div>
+      <h2>考试完成</h2>
+      <div id="mResult" class="exam-result"></div>
+      <div id="mSkips"></div>
+      <button class="btn primary" id="btnCloseDone" type="button">完成</button>
+    </div>
+
+    <!-- 失败 / 取消 -->
+    <div id="mError" class="hidden">
+      <div class="exam-lock-icon">⚠️</div>
+      <h2 id="mErrorTitle">未完成</h2>
+      <p class="exam-block" id="mErrorText"></p>
+      <button class="btn primary" id="btnCloseError" type="button">我知道了</button>
+    </div>
+  </div>
+</div>
+
+<!-- 版本公告弹窗（更新后首次打开自动弹） -->
+<div class="modal-mask" id="announceModal">
+  <div class="modal-box announce-box">
+    <div class="announce-head">
+      <span class="announce-bell">📣</span>
+      <div class="announce-head-text">
+        <div class="modal-title">更新公告</div>
+        <div class="announce-ver" id="announceVer"></div>
+      </div>
+    </div>
+    <div class="modal-body">
+      <ul class="announce-list" id="announceList"></ul>
+    </div>
+    <div class="modal-footer">
+      <button class="btn primary" id="closeAnnounce" type="button">我知道了</button>
+    </div>
+  </div>
+</div>
+
+<!-- 关于弹窗（真实版本信息） -->
+<div class="exam-modal-mask hidden" id="aboutModal">
+  <div class="exam-modal" style="max-width:360px">
+    <div class="exam-lock-icon">ℹ️</div>
+    <h2>建行学习 · 考试助手</h2>
+    <div id="aboutBody" class="about-body"></div>
+    <button class="btn primary" id="btnAboutClose" type="button">关闭</button>
+  </div>
+</div>
+
+<script src="/static/jsqr.min.js?v=20261130b"></script>
+<script src="/static/sidebar.js?v=20261130b"></script>
+<script src="/static/exam.js?v=20261130b"></script>
+</body>
+</html>

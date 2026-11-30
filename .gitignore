@@ -1,0 +1,17 @@
+.env
+data/
+__pycache__/
+*.pyc
+.git/
+
+# 发版本地产物（含组装出的公开壳与报告，不进私库；公开壳由脚本另推）
+release/dist/
+# 私有身份敏感词表：只在发版机器本地，绝不进 git / 公开仓
+release/sensitive_words.txt
+
+# 本地数据库与备份
+*.db
+*.db-wal
+*.db-shm
+*.bak
+*.bak.*

@@ -1,0 +1,24 @@
+# 引擎白名单：这些文件在发版时编译为 .so，不进公开仓、只进成品镜像。
+# 每行一个相对 app/ 的路径，# 开头为注释。改动编译范围只改本文件。
+# 新增含平台逆向/刷课/考试/登录算法的引擎后，务必在此登记，否则会明文漏进公开壳。
+# ---- 刷课核心 ----
+services/ccb_api.py
+services/progress.py
+services/sync.py
+services/runner.py
+services/scanner.py
+# ---- 登录票据 ----
+services/login.py
+# ---- 训练营 / 考试模块（敏感性最高）----
+services/exam.py
+services/exam_bank.py
+services/camp.py
+services/camp_quiz.py
+services/ai_exam.py
+# ---- 营销工具（刷量）----
+services/qr_client.py
+services/qr_history.py
+# ---- 发布授权闸门（中心化 License Server 客户端；明文版无环境变量恒放行，仅 .so 发布版校验）----
+services/license_client.py
+# 注：aikit/ 是独立 MIT 开源通用模块（另有公开仓 TheMrxk/aikit），
+# 不属机密引擎，明文随公开壳发布，故不在此编译清单内。

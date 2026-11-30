@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>题库管理 · 建行学习</title>
+  <link rel="stylesheet" href="/static/style.css?v=20261130b">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#4a7bff">
+</head>
+<body>
+<div class="app">
+  <div class="sidebar-mask" id="sidebarMask"></div>
+  <aside class="sidebar" id="sidebar">
+    <div class="sb-brand"><span class="sb-logo">建</span><span>建行学习</span></div>
+    <div class="sb-user">
+      <div class="sb-user-name">{{ cn_name }}</div>
+      <div class="sb-user-sub">建行学习</div>
+    </div>
+    <a class="mb-card" id="memberCard" href="/redeem"></a>
+    <nav class="sb-nav">
+      <a class="sb-item" href="/"><span class="sb-ico">🏠</span>主页</a>
+      <div class="sb-group">
+        <div class="sb-item parent"><span class="sb-ico">📘</span>集中培训<span class="sb-caret">▾</span></div>
+        <div class="sb-submenu">
+          <a class="sb-subitem" href="/workshops">专题班</a>
+          <a class="sb-subitem" href="/camps">训练营</a>
+        </div>
+      </div>
+      <div class="sb-group">
+        <div class="sb-item parent"><span class="sb-ico">🎯</span>抓取课程<span class="sb-caret">▾</span></div>
+        <div class="sb-submenu">
+          <a class="sb-subitem" href="/capture">一键抓取</a>
+          <a class="sb-subitem" href="/my-history">历史课程</a>
+        </div>
+      </div>
+      <div class="sb-group">
+        <div class="sb-item parent"><span class="sb-ico">📈</span>营销工具<span class="sb-caret">▾</span></div>
+        <div class="sb-submenu">
+          <a class="sb-subitem" href="/qr-visit">二维码浏览量</a>
+        </div>
+      </div>
+      <div class="sb-group">
+        <div class="sb-item parent"><span class="sb-ico">📝</span>考试助手<span class="sb-caret">▾</span></div>
+        <div class="sb-submenu">
+          <a class="sb-subitem" href="/exam">自动考试</a>
+          <a class="sb-subitem active" href="/exam/bank">题库管理</a>
+        </div>
+      </div>
+    <div class="sb-group">
+      <div class="sb-item parent"><span class="sb-ico">⚙️</span>系统设置<span class="sb-caret">▾</span></div>
+      <div class="sb-submenu">
+        <a class="sb-subitem" href="/play-settings">播放设置</a>
+        <a class="sb-subitem" href="/ai-settings">AI 设置</a>
+      </div>
+    </div>
+      <a class="sb-item" href="#" id="openAbout"><span class="sb-ico">ℹ️</span>关于</a>
+    </nav>
+    <button class="sb-logout" id="btnLogout" type="button">退出登录</button>
+  </aside>
+
+  <div class="main">
+    <div class="wrap">
+      <header class="main-header">
+        <button class="hamburger" id="btnToggle" type="button">☰</button>
+        <h1>📦 题库管理</h1>
+      </header>
+
+      <section class="card">
+        <p class="tip dim">本地共享题库，所有账号攒取、全员复用。可单个/批量导出（文件名=考试名）或删除。</p>
+        <div class="bank-toolbar">
+          <label class="bank-check-all"><input type="checkbox" id="chkAll"> 全选</label>
+          <div class="bank-toolbar-btns">
+            <button class="btn" id="btnExportSel" type="button">导出所选</button>
+            <button class="btn danger" id="btnDeleteSel" type="button">删除所选</button>
+          </div>
+        </div>
+        <div id="bankList" class="bank-list"><p class="tip dim">加载中…</p></div>
+        <p id="bankMsg" class="msg"></p>
+      </section>
+    </div>
+  </div>
+</div>
+<script src="/static/sidebar.js?v=20261130b"></script>
+<script src="/static/bank.js?v=20261130b"></script>
+</body>
+</html>

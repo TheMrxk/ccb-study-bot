@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>二维码浏览量 · 建行学习</title>
+  <link rel="stylesheet" href="/static/style.css?v=20261130b">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#4a7bff">
+  <link rel="apple-touch-icon" href="/static/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js"));}</script>
+</head>
+<body>
+
+<div class="sidebar-mask" id="sidebarMask"></div>
+<aside class="sidebar" id="sidebar">
+  <div class="sb-user">
+    <div class="sb-user-name">{{ cn_name }}</div>
+    <div class="sb-user-sub">建行学习</div>
+  </div>
+
+  <a class="mb-card" id="memberCard" href="/redeem"></a>
+  <nav class="sb-nav">
+    <a class="sb-item" href="/"><span class="sb-ico">🏠</span>主页</a>
+    <div class="sb-group">
+      <div class="sb-item parent"><span class="sb-ico">📘</span>集中培训<span class="sb-caret">▾</span></div>
+      <div class="sb-submenu"><a class="sb-subitem" href="/workshops">专题班</a><a class="sb-subitem" href="/camps">训练营</a></div>
+    </div>
+    <div class="sb-group">
+      <div class="sb-item parent"><span class="sb-ico">🌐</span>网络自学<span class="sb-caret">▾</span></div>
+      <div class="sb-submenu">
+        <a class="sb-subitem" href="/square/course">课程</a>
+        <a class="sb-subitem" href="/square/wk">微课</a>
+      </div>
+    </div>
+    <div class="sb-group">
+      <div class="sb-item parent"><span class="sb-ico">🎯</span>抓取课程<span class="sb-caret">▾</span></div>
+      <div class="sb-submenu"><a class="sb-subitem" href="/capture">一键抓取</a>
+        <a class="sb-subitem" href="/my-history">历史课程</a></div>
+    </div>
+    <div class="sb-group open">
+      <div class="sb-item parent"><span class="sb-ico">📈</span>营销工具<span class="sb-caret">▾</span></div>
+      <div class="sb-submenu" style="max-height:240px">
+        <a class="sb-subitem active" href="/qr-visit">二维码浏览量</a>
+      </div>
+    </div>
+    <div class="sb-group">
+      <div class="sb-item parent"><span class="sb-ico">📝</span>考试助手<span class="sb-caret">▾</span></div>
+      <div class="sb-submenu">
+        <a class="sb-subitem" href="/exam">自动考试</a>
+        <a class="sb-subitem" href="/exam/bank">题库管理</a>
+      </div>
+    </div>
+    <div class="sb-group">
+      <div class="sb-item parent"><span class="sb-ico">⚙️</span>系统设置<span class="sb-caret">▾</span></div>
+      <div class="sb-submenu">
+        <a class="sb-subitem" href="/play-settings">播放设置</a>
+        <a class="sb-subitem" href="/ai-settings">AI 设置</a>
+      </div>
+    </div>
+    <a class="sb-item" href="#" id="openAbout"><span class="sb-ico">ℹ️</span>关于</a>
+  </nav>
+  <button class="sb-logout" id="btnLogout" type="button">退出登录</button>
+</aside>
+
+<div class="main" id="mainArea">
+  <div class="wrap">
+    <header class="main-header">
+      <button class="hamburger" id="btnToggle" type="button" aria-label="菜单">☰</button>
+      <h1>二维码浏览量</h1>
+    </header>
+
+    <section class="card">
+      <h2>① 添加二维码</h2>
+      <p class="tip">从相册选图、拍照，或直接粘贴短链。支持一次添加多个码。</p>
+      <div class="qv-upload">
+        <input type="file" id="qvFile" accept="image/*" multiple hidden>
+        <input type="file" id="qvCamera" accept="image/*" capture="environment" hidden>
+        <button class="btn" type="button" id="qvPick">🖼 从相册选择</button>
+        <button class="btn ghost" type="button" id="qvShoot">📷 拍照</button>
+        <span class="qv-hint" id="qvFileHint">未选图</span>
+      </div>
+      <div class="qv-or">— 或粘贴链接（每行一个）—</div>
+      <textarea id="qvLinks" rows="3" placeholder="https://lsjr.ccb.com/lk/xxxx"></textarea>
+      <p id="qvDecodeMsg" class="msg"></p>
+      <div class="qv-list" id="qvList"></div>
+    </section>
+
+    <section class="card" id="qvOptCard">
+      <h2 class="qv-sec-head">
+        <span>② 每个码刷多少次</span>
+        <button class="btn ghost qv-history-btn" type="button" id="qvHistoryBtn">📜 历史流水</button>
+      </h2>
+      <div class="qv-counts" id="qvCounts">
+        <button type="button" class="th-opt" data-n="10">10</button>
+        <button type="button" class="th-opt" data-n="30">30</button>
+        <button type="button" class="th-opt qv-sel" data-n="50">50</button>
+        <button type="button" class="th-opt" data-n="100">100</button>
+        <button type="button" class="th-opt" data-n="custom">自定义</button>
+      </div>
+      <input type="number" id="qvCustom" min="1" max="1000" placeholder="自定义次数(1-1000)" hidden>
+      <p class="tip dim">支持「云工作室活动码」和「数字展厅/VR 展馆码」两类。慢速模拟真人（约 10–20 秒/次，每个访客独立微信环境），刷完后浏览量约 20–40 分钟延迟到账，请耐心等待，勿重复刷。</p>
+    </section>
+
+    <section class="card">
+      <button class="btn primary qv-start" id="qvStart" type="button">🚀 开始刷浏览量</button>
+    </section>
+  </div>
+</div>
+
+<!-- 运行锁定遮罩 -->
+<div class="qv-lock" id="qvLock" hidden>
+  <div class="qv-lock-card">
+    <div class="qv-lock-spin"></div>
+    <h2 id="qvLockTitle">正在刷浏览量…</h2>
+    <div class="qv-lock-eta" id="qvLockEta">预估剩余 --</div>
+    <div class="qv-bar"><div class="qv-bar-in" id="qvBarIn"></div></div>
+    <div class="qv-lock-num"><span id="qvDone">0</span> / <span id="qvTotal">0</span>　成功 <span id="qvOk">0</span></div>
+    <div class="qv-lock-log" id="qvLockLog"></div>
+    <div class="qv-lock-warn">☁️ 任务在服务器后台运行，可安全锁屏或关闭本页，重进会自动显示进度</div>
+    <button class="btn qv-stop" id="qvStop" type="button">停止任务</button>
+  </div>
+</div>
+
+<!-- 历史流水弹窗 -->
+<div class="qh-mask" id="qhMask" hidden>
+  <div class="qh-modal" role="dialog" aria-modal="true" aria-label="历史流水">
+    <div class="qh-head">
+      <h2>📜 历史流水</h2>
+      <button class="qh-close" type="button" id="qhClose" aria-label="关闭">✕</button>
+    </div>
+    <div class="qh-body" id="qhBody">
+      <div class="qh-empty">加载中…</div>
+    </div>
+  </div>
+</div>
+
+<script src="/static/jsqr.min.js"></script>
+<script src="/static/sidebar.js?v=20261130b"></script>
+<script src="/static/qr_visit.js?v=20261130b"></script>
+</body>
+</html>

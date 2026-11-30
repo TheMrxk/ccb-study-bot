@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>训练营详情 · 建行学习</title>
+  <link rel="stylesheet" href="/static/style.css?v=20261130b">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#4a7bff">
+  <link rel="apple-touch-icon" href="/static/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js"));}</script>
+</head>
+<body>
+
+<div class="sidebar-mask" id="sidebarMask"></div>
+<aside class="sidebar" id="sidebar">
+  <div class="sb-user">
+    <div class="sb-user-name">{{ cn_name }}</div>
+    <div class="sb-user-sub">建行学习</div>
+  </div>
+
+  <a class="mb-card" id="memberCard" href="/redeem"></a>
+  <nav class="sb-nav">
+    <a class="sb-item" href="/"><span class="sb-ico">🏠</span>主页</a>
+    <div class="sb-group">
+      <div class="sb-item parent"><span class="sb-ico">📘</span>集中培训<span class="sb-caret">▾</span></div>
+      <div class="sb-submenu open">
+        <a class="sb-subitem" href="/workshops">专题班</a>
+        <a class="sb-subitem active" href="/camps">训练营</a>
+      </div>
+    </div>
+    <div class="sb-group">
+      <div class="sb-item parent"><span class="sb-ico">🌐</span>网络自学<span class="sb-caret">▾</span></div>
+      <div class="sb-submenu">
+        <a class="sb-subitem" href="/square/course">课程</a>
+        <a class="sb-subitem" href="/square/wk">微课</a>
+      </div>
+    </div>
+    <div class="sb-group">
+      <div class="sb-item parent"><span class="sb-ico">🎯</span>抓取课程<span class="sb-caret">▾</span></div>
+      <div class="sb-submenu">
+        <a class="sb-subitem" href="/capture">一键抓取</a>
+        <a class="sb-subitem" href="/my-history">历史课程</a>
+      </div>
+    </div>
+    <div class="sb-group">
+      <div class="sb-item parent"><span class="sb-ico">📈</span>营销工具<span class="sb-caret">▾</span></div>
+      <div class="sb-submenu">
+        <a class="sb-subitem" href="/qr-visit">二维码浏览量</a>
+      </div>
+    </div>
+    <div class="sb-group">
+      <div class="sb-item parent"><span class="sb-ico">📝</span>考试助手<span class="sb-caret">▾</span></div>
+      <div class="sb-submenu">
+        <a class="sb-subitem" href="/exam">自动考试</a>
+        <a class="sb-subitem" href="/exam/bank">题库管理</a>
+      </div>
+    </div>
+    <div class="sb-group">
+      <div class="sb-item parent"><span class="sb-ico">⚙️</span>系统设置<span class="sb-caret">▾</span></div>
+      <div class="sb-submenu">
+        <a class="sb-subitem" href="/play-settings">播放设置</a>
+        <a class="sb-subitem" href="/ai-settings">AI 设置</a>
+      </div>
+    </div>
+    <a class="sb-item" href="#" id="openAbout"><span class="sb-ico">ℹ️</span>关于</a>
+  </nav>
+  <button class="sb-logout" id="btnLogout" type="button">退出登录</button>
+</aside>
+
+<div class="main" id="mainArea">
+  <div class="wrap">
+    <header class="main-header">
+      <button class="hamburger" id="btnToggle" type="button" aria-label="菜单">☰</button>
+      <a class="cp-back" href="/camps">‹ 训练营</a>
+      <div class="header-controls"></div>
+    </header>
+
+    <section class="cp-hero card">
+      <h2 id="cpTitle">加载中…</h2>
+      <div class="cp-stats" id="cpStats"></div>
+      <div class="cp-actions">
+        <button class="btn primary" id="btnDoAll" type="button">🎯 一键完成全部（视频+考试）</button>
+      </div>
+      <label class="cp-ai-opt" id="cpAiOpt">
+        <input type="checkbox" id="cpUseAi">
+        <span>允许用 AI 大模型答自研算法过不了的考试</span>
+      </label>
+      <p class="cp-ai-tip" id="cpAiTip"></p>
+      <div class="cp-actions cp-actions-sub">
+        <button class="btn" id="btnLearnAll" type="button">⚡ 只刷视频</button>
+      </div>
+      <p id="cpMsg" class="msg"></p>
+    </section>
+
+    <div id="quizResult" class="qr-mask" hidden>
+      <div class="qr-box">
+        <div class="qr-head"><b>随机作答结果</b><button type="button" id="qrClose" class="qr-x">×</button></div>
+        <div id="qrBody" class="qr-body"></div>
+      </div>
+    </div>
+
+    <div id="cpTree" class="cd-tree"></div>
+  </div>
+</div>
+
+<script>window.CAMP_ID = "{{ camp_id }}";</script>
+<script src="/static/sidebar.js?v=20261130b"></script>
+<script src="/static/camp_detail.js?v=20261130b"></script>
+</body>
+</html>

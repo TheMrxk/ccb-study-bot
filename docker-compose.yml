@@ -1,0 +1,21 @@
+# 发布版：直接拉取含引擎 .so 的成品镜像，不本地构建引擎。
+# v5.0：建行登录收口到控制中心，客户端单容器，不再需要本地 login-worker。
+services:
+  app:
+    image: ghcr.io/themrxk/ccb-study-app:v5.0.0
+    container_name: ccb-course-bot-app
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: sqlite+aiosqlite:////data/ccb_course.db
+      ENV_FILE: /run/secrets/env
+    ports:
+      - "${WEB_PORT:-8090}:8090"
+    volumes:
+      - ./data:/data
+      - ./.env:/run/secrets/env:ro
+    networks:
+      - ccb-net
+
+networks:
+  ccb-net:
+    driver: bridge

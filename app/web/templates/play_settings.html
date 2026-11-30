@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>播放设置 · 建行学习</title>
+  <link rel="stylesheet" href="/static/style.css?v=20261130b">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#4a7bff">
+  <link rel="apple-touch-icon" href="/static/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js"));}</script>
+</head>
+<body>
+
+<div class="sidebar-mask" id="sidebarMask"></div>
+<aside class="sidebar" id="sidebar">
+  <div class="sb-user">
+    <div class="sb-user-name">{{ cn_name }}</div>
+    <div class="sb-user-sub">建行学习</div>
+  </div>
+
+  <a class="mb-card" id="memberCard" href="/redeem"></a>
+  <nav class="sb-nav">
+    <a class="sb-item" href="/"><span class="sb-ico">🏠</span>主页</a>
+    <div class="sb-group">
+      <div class="sb-item parent"><span class="sb-ico">📘</span>集中培训<span class="sb-caret">▾</span></div>
+      <div class="sb-submenu"><a class="sb-subitem" href="/workshops">专题班</a><a class="sb-subitem" href="/camps">训练营</a></div>
+    </div>
+    <div class="sb-group">
+      <div class="sb-item parent"><span class="sb-ico">🌐</span>网络自学<span class="sb-caret">▾</span></div>
+      <div class="sb-submenu">
+        <a class="sb-subitem" href="/square/course">课程</a>
+        <a class="sb-subitem" href="/square/wk">微课</a>
+      </div>
+    </div>
+    <div class="sb-group">
+      <div class="sb-item parent"><span class="sb-ico">🎯</span>抓取课程<span class="sb-caret">▾</span></div>
+      <div class="sb-submenu"><a class="sb-subitem" href="/capture">一键抓取</a>
+        <a class="sb-subitem" href="/my-history">历史课程</a></div>
+    </div>
+    <div class="sb-group">
+      <div class="sb-item parent"><span class="sb-ico">📈</span>营销工具<span class="sb-caret">▾</span></div>
+      <div class="sb-submenu">
+        <a class="sb-subitem" href="/qr-visit">二维码浏览量</a>
+      </div>
+    </div>
+    <div class="sb-group">
+      <div class="sb-item parent"><span class="sb-ico">📝</span>考试助手<span class="sb-caret">▾</span></div>
+      <div class="sb-submenu">
+        <a class="sb-subitem" href="/exam">自动考试</a>
+        <a class="sb-subitem" href="/exam/bank">题库管理</a>
+      </div>
+    </div>
+    <div class="sb-group open">
+      <div class="sb-item parent"><span class="sb-ico">⚙️</span>系统设置<span class="sb-caret">▾</span></div>
+      <div class="sb-submenu" style="max-height:280px">
+        <a class="sb-subitem active" href="/play-settings">播放设置</a>
+        <a class="sb-subitem" href="/ai-settings">AI 设置</a>
+      </div>
+    </div>
+    <a class="sb-item" href="#" id="openAbout"><span class="sb-ico">ℹ️</span>关于</a>
+  </nav>
+  <button class="sb-logout" id="btnLogout" type="button">退出登录</button>
+</aside>
+
+<div class="main" id="mainArea">
+  <div class="wrap">
+    <header class="main-header">
+      <button class="hamburger" id="btnToggle" type="button" aria-label="菜单">☰</button>
+      <h1>播放设置</h1>
+    </header>
+
+    <p class="ps-member-hint" id="memberHint"></p>
+
+    <section class="card ps-card">
+      <h2>播放倍速</h2>
+      <p class="tip">控制刷课时视频心跳的播放倍速，保存后对新开始的任务立即生效。</p>
+      <div class="ps-field">
+        <label for="speed" class="ps-label">倍速</label>
+        <select id="speed" class="ps-select">
+          <option value="1">1x（原速）</option>
+          <option value="2">2x（推荐）</option>
+        </select>
+      </div>
+    </section>
+
+    <section class="card ps-card">
+      <h2>并发上限</h2>
+      <p class="tip">同一账号允许同时刷的视频数量。「无限制」由系统按能力自动调度；非会员上限 3 个。</p>
+      <div class="ps-field">
+        <label for="concurrency" class="ps-label">并发</label>
+        <select id="concurrency" class="ps-select">
+          <option value="0">无限制</option>
+          <option value="1">1</option>
+          <option value="2">2</option>
+          <option value="3">3</option>
+          <option value="4">4</option>
+          <option value="5">5</option>
+          <option value="6">6</option>
+          <option value="8">8</option>
+          <option value="10">10</option>
+          <option value="15">15</option>
+          <option value="20">20</option>
+        </select>
+      </div>
+      <p class="tip dim">并发越高占用越多，求稳建议控制在合理范围，避免触发平台风控。</p>
+    </section>
+
+    <p id="psMsg" class="msg"></p>
+  </div>
+</div>
+
+<script src="/static/sidebar.js?v=20261130b"></script>
+<script src="/static/play_settings.js?v=20261130b"></script>
+</body>
+</html>
