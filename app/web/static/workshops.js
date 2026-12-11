@@ -12,10 +12,10 @@ function postForm(url, data = {}) {
 
 // ---------- 侧边栏（复用 index 行为） ----------
 const sidebar = $("#sidebar"), mask = $("#sidebarMask");
-function openSb() { sidebar.classList.add("open"); mask.classList.add("show"); }
-function closeSb() { sidebar.classList.remove("open"); mask.classList.remove("show"); }
-$("#btnToggle").addEventListener("click", openSb);
-mask.addEventListener("click", closeSb);
+function openSb() { if (sidebar && mask) { sidebar.classList.add("open"); mask.classList.add("show"); } }
+function closeSb() { if (sidebar && mask) { sidebar.classList.remove("open"); mask.classList.remove("show"); } }
+$("#btnToggle")?.addEventListener("click", openSb);
+mask?.addEventListener("click", closeSb);
 // 折叠分组
 document.querySelectorAll(".sb-item.parent").forEach((p) => {
   p.addEventListener("click", () => {
@@ -29,7 +29,7 @@ document.querySelectorAll(".placeholder").forEach((el) => {
     alert(el.dataset.placeholder || "功能开发中");
   });
 });
-$("#btnLogout").addEventListener("click", async () => {
+$("#btnLogout")?.addEventListener("click", async () => {
   await postForm("/api/logout");
   location.href = "/login";
 });
@@ -58,10 +58,11 @@ function cardHtml(it) {
   const cover = it.cover
     ? `<img class="cover-img" src="${it.cover}" alt="" loading="lazy">`
     : `<div class="cover-noimg">📘</div>`;
+  // 节数、课时拆独立两行，统一卡片高度，避免按钮错位
   const meta = [
-    it.course_count ? `📚 ${it.course_count} 节课` : "",
-    it.total_hours ? `⏱ ${fmtHours(it.total_hours)} 课时` : "",
-  ].filter(Boolean).join(" · ");
+    it.course_count ? `<span class="cover-meta-row">📚 ${it.course_count} 节课</span>` : "",
+    it.total_hours ? `<span class="cover-meta-row">⏱ ${fmtHours(it.total_hours)} 课时</span>` : "",
+  ].filter(Boolean).join("");
   // 已报名：显示真实进度；未报名：按钮即报名+开始
   const prog = (it.joined && it.my_progress != null)
     ? `<div class="cover-prog"><i style="width:${Math.min(100, it.my_progress)}%"></i><b>${Math.round(it.my_progress)}%</b></div>`
@@ -81,7 +82,7 @@ function cardHtml(it) {
   <div class="cover-card${it.local_state === "playing" ? " is-playing" : ""}" data-id="${it.id}">
     <div class="cover-media">${cover}</div>
     <div class="cover-title" title="${it.title}">${it.title}</div>
-    <div class="cover-meta">${meta}</div>
+    <div class="cover-meta cover-meta-stack">${meta}</div>
     ${prog}
     ${btn}
   </div>`;
@@ -127,7 +128,7 @@ grid.addEventListener("click", async (e) => {
   try {
     await postForm("/api/workshops/learn", { workshop_id: id });
     btn.textContent = "已开始";
-    location.href = "/";
+    location.href = window.v2go ? window.v2go("/") : "/";
   } catch (err) {
     btn.disabled = false;
     btn.textContent = "学习";
@@ -135,5 +136,5 @@ grid.addEventListener("click", async (e) => {
   }
 });
 
-$("#btnReload").addEventListener("click", load);
+$("#btnReload")?.addEventListener("click", load);
 load();

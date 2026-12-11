@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>工具 · 建行学习</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#4a7bff">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="/static/home_v2.css?v=20261211s">
+<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js"));}</script>
+</head>
+<body>
+
+{% include "_sidebar_v2.html" %}
+
+<div class="phone" id="mainArea">
+  {% set root_title = "工具" %}
+  {% include "_v2_root_topbar.html" %}
+
+  <div class="v2-body root-body">
+    <p class="v2-section-tip">精选效率工具，更多功能陆续接入</p>
+
+    <div class="tool-grid">
+      <!-- AI 考试：自动考试 + 题库管理 -->
+      <a class="tool-card tool-exam" href="/v2/exam">
+        <div class="tool-ico">📝</div>
+        <div class="tool-info">
+          <div class="tool-name">AI 考试</div>
+          <div class="tool-desc">自动答题 · 题库管理</div>
+        </div>
+        <span class="tool-go">›</span>
+      </a>
+
+      <!-- 二维码营销 -->
+      <a class="tool-card tool-qr" href="/v2/qr-visit">
+        <div class="tool-ico">📈</div>
+        <div class="tool-info">
+          <div class="tool-name">二维码营销</div>
+          <div class="tool-desc">二维码浏览量提升</div>
+        </div>
+        <span class="tool-go">›</span>
+      </a>
+    </div>
+
+    <!-- 更多工具：接真实 v2 路由 -->
+    <div class="tool-soon">
+      <div class="tool-soon-title">更多工具</div>
+      <div class="tool-mini-grid">
+        <a class="tool-mini" href="/v2/capture">
+          <span class="tool-mini-ico">🎯</span><span class="tool-mini-name">抓取课程</span>
+        </a>
+        <a class="tool-mini" href="/v2/my-history">
+          <span class="tool-mini-ico">📁</span><span class="tool-mini-name">历史课程</span>
+        </a>
+        <a class="tool-mini" href="/v2/play-settings">
+          <span class="tool-mini-ico">⚙️</span><span class="tool-mini-name">播放设置</span>
+        </a>
+        <a class="tool-mini" href="/v2/ai-settings">
+          <span class="tool-mini-ico">🤖</span><span class="tool-mini-name">AI 设置</span>
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% set active_tab = 'tools' %}
+{% include "_v2_tabbar.html" %}
+
+<script src="/static/sidebar.js?v=20261211s"></script>
+<script type="module" src="/static/vendor/components.js?v=20261211s"></script>
+<script type="module" src="/static/home_v2.js?v=20261211s"></script>
+<script src="/static/prefetch.js?v=20261211s"></script>
+</body>
+</html>

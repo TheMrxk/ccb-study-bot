@@ -6,10 +6,10 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const sidebar = $("#sidebar");
 const mask = $("#sidebarMask");
 if (sidebar && mask) {
-  const openSb = () => { sidebar.classList.add("open"); mask.classList.add("show"); };
-  const closeSb = () => { sidebar.classList.remove("open"); mask.classList.remove("show"); };
+  const openSb = () => { if (sidebar && mask) { sidebar.classList.add("open"); mask.classList.add("show"); } };
+  const closeSb = () => { if (sidebar && mask) { sidebar.classList.remove("open"); mask.classList.remove("show"); } };
   $("#btnToggle")?.addEventListener("click", openSb);
-  mask.addEventListener("click", closeSb);
+  mask?.addEventListener("click", closeSb);
   $$(".sb-item.parent").forEach((p) =>
     p.addEventListener("click", () =>
       p.parentElement.querySelector(".sb-submenu")?.classList.toggle("open")));
@@ -97,7 +97,7 @@ function collectBody(extra = {}) {
   };
 }
 
-$("#afSave").addEventListener("click", async () => {
+$("#afSave")?.addEventListener("click", async () => {
   if (!$name.value.trim()) { setMsg("请填通道名", "err"); return; }
   setMsg("保存中…");
   const j = await api("/api/ai/channels", {
@@ -110,7 +110,7 @@ $("#afSave").addEventListener("click", async () => {
   refresh();
 });
 
-$("#afTestInline").addEventListener("click", async () => {
+$("#afTestInline")?.addEventListener("click", async () => {
   if (!$key.value.trim()) { setMsg("请先填 Key（测试不落盘）", "err"); return; }
   setMsg("测试连接中…");
   const j = await api("/api/ai/test", {

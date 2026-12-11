@@ -11,16 +11,16 @@ function postForm(url, data = {}) {
 }
 
 const sidebar = $("#sidebar"), mask = $("#sidebarMask");
-function openSb() { sidebar.classList.add("open"); mask.classList.add("show"); }
-function closeSb() { sidebar.classList.remove("open"); mask.classList.remove("show"); }
-$("#btnToggle").addEventListener("click", openSb);
-mask.addEventListener("click", closeSb);
+function openSb() { if (sidebar && mask) { sidebar.classList.add("open"); mask.classList.add("show"); } }
+function closeSb() { if (sidebar && mask) { sidebar.classList.remove("open"); mask.classList.remove("show"); } }
+$("#btnToggle")?.addEventListener("click", openSb);
+mask?.addEventListener("click", closeSb);
 document.querySelectorAll(".sb-item.parent").forEach((p) => {
   p.addEventListener("click", () => {
     p.parentElement.querySelector(".sb-submenu")?.classList.toggle("open");
   });
 });
-$("#btnLogout").addEventListener("click", async () => {
+$("#btnLogout")?.addEventListener("click", async () => {
   await postForm("/api/logout");
   location.href = "/login";
 });
@@ -39,7 +39,7 @@ async function run() {
   try {
     const j = await postForm("/api/capture", { url });
     msg.textContent = "已开始刷课！即将跳回主页…";
-    setTimeout(() => (location.href = "/"), 800);
+    setTimeout(() => (location.href = window.v2go ? window.v2go("/") : "/"), 800);
   } catch (err) {
     msg.className = "msg err";
     msg.textContent = "失败：" + err.message;

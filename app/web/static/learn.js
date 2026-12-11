@@ -12,10 +12,10 @@ function postForm(url, data = {}) {
 
 // 侧边栏
 const sidebar = $("#sidebar"), mask = $("#sidebarMask");
-function openSb() { sidebar.classList.add("open"); mask.classList.add("show"); }
-function closeSb() { sidebar.classList.remove("open"); mask.classList.remove("show"); }
-$("#btnToggle").addEventListener("click", openSb);
-mask.addEventListener("click", closeSb);
+function openSb() { if (sidebar && mask) { sidebar.classList.add("open"); mask.classList.add("show"); } }
+function closeSb() { if (sidebar && mask) { sidebar.classList.remove("open"); mask.classList.remove("show"); } }
+$("#btnToggle")?.addEventListener("click", openSb);
+mask?.addEventListener("click", closeSb);
 document.querySelectorAll(".sb-item.parent").forEach((p) => {
   p.addEventListener("click", () => {
     p.parentElement.querySelector(".sb-submenu")?.classList.toggle("open");
@@ -27,7 +27,7 @@ document.querySelectorAll(".placeholder").forEach((el) => {
     alert(el.dataset.placeholder || "功能开发中");
   });
 });
-$("#btnLogout").addEventListener("click", async () => {
+$("#btnLogout")?.addEventListener("click", async () => {
   await postForm("/api/logout");
   location.href = "/login";
 });
@@ -42,7 +42,7 @@ form.addEventListener("submit", async (e) => {
   try {
     const j = await postForm("/api/courses", { package_id: val });
     msg.textContent = `拉取成功，共 ${j.videos} 个视频，开始学习！`;
-    setTimeout(() => (location.href = "/"), 700);
+    setTimeout(() => (location.href = window.v2go ? window.v2go("/") : "/"), 700);
   } catch (err) {
     msg.className = "msg err";
     msg.textContent = "失败：" + err.message;

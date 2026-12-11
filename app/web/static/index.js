@@ -26,23 +26,57 @@ const addInput = $("#addInput");
 // 二维码本地解码（复用 qr-visit 的 jsQR 方案，后端零图像依赖）
 function decodeQrFile(file) {
   return new Promise((resolve) => {
+    // HEIC/HEIF（iPhone 默认格式）浏览器无法解码到 canvas
+    if (/image\/hei(c|f)/i.test(file.type) || /\.(hei(c|f))$/i.test(file.name || "")) {
+      resolve("");
+      return;
+    }
     const img = new Image();
     const url = URL.createObjectURL(file);
     img.onload = () => {
       try {
-        const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
-        const w = Math.round(img.width * scale);
-        const h = Math.round(img.height * scale);
-        const c = document.createElement("canvas");
-        c.width = w; c.height = h;
-        const ctx = c.getContext("2d", { willReadFrequently: true });
-        ctx.drawImage(img, 0, 0, w, h);
-        const data = ctx.getImageData(0, 0, w, h);
-        const code = window.jsQR
-          ? window.jsQR(data.data, w, h, { inversionAttempts: "attemptBoth" })
-          : null;
+        const N = Math.max(img.width, img.height);
+        // 多尺度 + 灰度/对比度增强，对抗屏摄摩尔纹/反光/水印（与考试扫码同款）
+        const scales = [1, 1600 / N, 1100 / N, 760 / N]
+          .map((s) => Math.min(1, s))
+          .filter((s, i, arr) => s > 0.2 && arr.indexOf(s) === i);
+        let text = "";
+        for (const s of scales) {
+          const w = Math.max(1, Math.round(img.width * s));
+          const h = Math.max(1, Math.round(img.height * s));
+          const c = document.createElement("canvas");
+          c.width = w; c.height = h;
+          const ctx = c.getContext("2d", { willReadFrequently: true });
+          ctx.drawImage(img, 0, 0, w, h);
+          let code = window.jsQR
+            ? window.jsQR(ctx.getImageData(0, 0, w, h).data, w, h,
+                           { inversionAttempts: "attemptBoth" })
+            : null;
+          if (code && code.data) { text = code.data; break; }
+          // 灰度 + 对比度拉伸后再解一次
+          try {
+            const im = ctx.getImageData(0, 0, w, h), d = im.data;
+            let mn = 255, mx = 0;
+            for (let i = 0; i < d.length; i += 4) {
+              const g = (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000;
+              if (g < mn) mn = g; if (g > mx) mx = g;
+            }
+            const span = mx - mn || 1;
+            for (let i = 0; i < d.length; i += 4) {
+              const g = (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000;
+              const v = Math.round(((g - mn) / span) * 255);
+              d[i] = d[i + 1] = d[i + 2] = v;
+            }
+            ctx.putImageData(im, 0, 0);
+            code = window.jsQR
+              ? window.jsQR(ctx.getImageData(0, 0, w, h).data, w, h,
+                            { inversionAttempts: "attemptBoth" })
+              : null;
+            if (code && code.data) { text = code.data; break; }
+          } catch (e) { /* 预处理失败则继续下一尺度 */ }
+        }
         URL.revokeObjectURL(url);
-        resolve(code && code.data ? code.data : "");
+        resolve(text);
       } catch (err) {
         URL.revokeObjectURL(url);
         resolve("");
@@ -113,26 +147,8 @@ $("#addForm").addEventListener("submit", async (e) => {
   }
 });
 
-// 扫描（集中培训区块可能不渲染，此时 #btnScan 不存在，不能裸绑定——
-// 否则空指针会中断本脚本后续的汉堡/退出/关于等所有事件绑定）
-const btnScan = $("#btnScan");
-if (btnScan) btnScan.addEventListener("click", async () => {
-  const btn = $("#btnScan"), msg = $("#scanMsg");
-  btn.disabled = true;
-  msg.textContent = "扫描中，请稍候…";
-  try {
-    const j = await postForm("/api/scan");
-    const n = (j.expanded || []).length;
-    const f = (j.failed || []).length;
-    msg.textContent = `扫描完成，展开 ${n} 个专题班${f ? `，${f} 个失败` : ""}`;
-    msg.className = f ? "msg err" : "msg ok";
-    setTimeout(() => location.reload(), 900);
-  } catch (err) {
-    msg.textContent = "失败：" + err.message;
-    msg.className = "msg err";
-    btn.disabled = false;
-  }
-});
+// 集中培训「一键刷满」按钮在 index.html 内用 onclick 直接跳 /central-train，
+// 不再需要扫描绑定（旧 /api/scan 后端保留备用，主页入口已下线）。
 
 // Tab 切换
 document.querySelectorAll(".tab").forEach((tab) => {
@@ -217,100 +233,8 @@ async function silentUpdate() {
 }
 setInterval(silentUpdate, 5000);
 
-/* ==================== 一键刷满网络学时 ==================== */
-
-const afModal = $("#autoFillModal");
-const afBody = $("#autoFillBody");
-const afFooter = $("#autoFillFooter");
-let afCountdown = null;
-
-function showAutoFill() {
-  afBody.innerHTML =
-    "<p>目标：刷满 <b>51</b> 学时（保守值，超出年度最低要求）。</p>" +
-    '<p style="color:var(--ink-400);font-size:13px">系统将自动选择课程广场前 30 节未学课程，' +
-    "按真实学时累加；不足部分用微课补齐，然后自动开始刷课。</p>" +
-    '<p class="af-tip">🛏 <b>强烈建议优先使用「躺平模式」</b>：节奏稳、不挑课，最贴近真人学习，' +
-    "<b>安全不易被平台察觉</b>。极速模式火力全开虽快，但并发过猛容易触发风控——求稳就躺平，让它慢慢帮你刷完。</p>";
-  afFooter.style.display = "";
-  afModal.classList.add("show");
-}
-
-$("#btnAutoFill")?.addEventListener("click", showAutoFill);
-$("#btnAutoFillCancel")?.addEventListener("click", () => {
-  afModal.classList.remove("show");
-});
-
-function startCountdown(seconds) {
-  const t0 = Date.now();
-  const render = () => {
-    const elapsed = (Date.now() - t0) / 1000;
-    if (elapsed >= seconds) {
-      // 倒计时结束但后端仍在处理：锁定弹框，禁止退出
-      clearInterval(afCountdown);
-      afCountdown = null;
-      afBody.innerHTML =
-        '<p style="font-size:22px;font-weight:700;text-align:center">⏳</p>' +
-        "<p style=\"text-align:center;font-weight:600\">数据仍在处理中，请勿退出页面</p>" +
-        '<p style="text-align:center;color:var(--ink-400);font-size:13px">课程添加完成后将自动进入「正在观看」…</p>';
-      return;
-    }
-    const left = Math.max(0, seconds - Math.floor(elapsed));
-    const m = String(Math.floor(left / 60)).padStart(2, "0");
-    const s = String(left % 60).padStart(2, "0");
-    afBody.innerHTML =
-      '<p style="font-size:26px;font-weight:700;text-align:center">' +
-      `${m}:${s}</p>` +
-      '<p style="text-align:center;color:var(--ink-400);font-size:13px">排队处理中，请稍候…</p>';
-  };
-  render();
-  afCountdown = setInterval(render, 500);
-}
-
-$("#btnAutoFillStart")?.addEventListener("click", () => runAutoFill(false));
-$("#btnAutoFillFast")?.addEventListener("click", () => runAutoFill(true));
-
-function renderResult(res) {
-  let html =
-    `<p>当前已有 <b>${res.done_hours}</b> 学时，本次自动添加 <b>${res.started}</b> 节课，` +
-    `预计新增 <b>${res.got_hours}</b> 学时。</p>`;
-  if (res.fast) {
-    html += `<p style="font-size:13px;color:var(--ink-400)">极速模式：已按学时从短到长优选 ${res.n_wk} 节微课</p>`;
-  } else {
-    html += `<p style="font-size:13px;color:var(--ink-400)">课程 ${res.n_course} 节 · 微课 ${res.n_wk} 节</p>`;
-  }
-  if (res.failed) {
-    html += `<p style="color:#d94438;font-size:13px">${res.failed} 节添加失败，不影响其余课程。</p>`;
-  }
-  html += '<p style="text-align:center;color:var(--ink-400);font-size:13px">即将进入「正在观看」…</p>';
-  afBody.innerHTML = html;
-  setTimeout(() => {
-    afModal.classList.remove("show");
-    location.href = "/";
-  }, 1500);
-}
-
-async function runAutoFill(fast) {
-  const api = fast ? "/api/auto-fill-online-fast" : "/api/auto-fill-online";
-  afFooter.style.display = "none";
-  startCountdown(120); // 默认2分钟锁定，禁止退出
-  let res;
-  try {
-    res = await postForm(api);
-  } catch (err) {
-    clearInterval(afCountdown);
-    afBody.innerHTML = `<p style="color:#d94438">处理失败：${err.message}</p>`;
-    afFooter.style.display = "";
-    return;
-  }
-  clearInterval(afCountdown);
-
-  if (res.already_done) {
-    afModal.classList.remove("show");
-    alert(res.message || "网络自学学时已满，无需补齐");
-    return;
-  }
-  renderResult(res);
-}
+/* 网络自学一键刷满已迁移到独立页 /online-train（v5.4.1），
+   主页 #btnOnlineFill 用 onclick 直接跳转，旧弹窗/倒计时逻辑移除。 */
 
 /* ==================== 侧边栏 ==================== */
 
@@ -398,4 +322,17 @@ document.querySelectorAll(".js-clear").forEach((btn) => {
   } catch (err) {
     /* 公告失败不影响主功能 */
   }
+})();
+
+// 全站搜索入口：回车/点搜索 → 跳搜索结果页（与一键拉取区分，不直接加课）
+(function () {
+  const form = document.getElementById("globalSearchForm");
+  const input = document.getElementById("globalSearchInput");
+  if (!form || !input) return;
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const kw = input.value.trim();
+    if (!kw) { input.focus(); return; }
+    location.href = "/search?q=" + encodeURIComponent(kw);
+  });
 })();

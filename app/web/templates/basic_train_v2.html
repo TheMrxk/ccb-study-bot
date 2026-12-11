@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>基本培训 · 建行学习</title>
+  <!-- 先加载业务样式（组件），再加载 v2 外壳样式（覆盖外壳/弹窗机制） -->
+  <link rel="stylesheet" href="/static/style.css?v=20261211s">
+  <link rel="stylesheet" href="/static/home_v2.css?v=20261211s">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#4a7bff">
+  <link rel="apple-touch-icon" href="/static/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js"));}</script>
+</head>
+<body>
+
+<div class="phone" id="mainArea">
+  {% set page_title = "基本培训" %}
+  {% include "_v2_topbar.html" %}
+
+  <div class="v2-body">
+    <!-- A. 学时仪表盘（DOM 与旧 basic_train.html 完全一致，basic_train.js 直接复用） -->
+    <section class="bt-dash" id="btDash">
+      <div class="bt-dash-head">
+        <span class="bt-dash-title">基本培训任务</span>
+        <span class="bt-dash-range" id="btRange">—</span>
+      </div>
+      <div class="bt-dash-nums">
+        <div class="bt-num">
+          <span class="bt-num-big" id="btActual">—</span>
+          <span class="bt-num-label">已完成（学时）</span>
+        </div>
+        <div class="bt-num-sep">/</div>
+        <div class="bt-num">
+          <span class="bt-num-big bt-num-standard" id="btStandard">—</span>
+          <span class="bt-num-label">应完成（学时）</span>
+        </div>
+        <div class="bt-num bt-num-gap">
+          <span class="bt-num-big bt-gap-val" id="btGap">—</span>
+          <span class="bt-num-label">还差（学时）</span>
+        </div>
+      </div>
+      <div class="bt-prog">
+        <div class="bt-prog-bar"><i id="btProgInner" style="width:0%"></i></div>
+        <span class="bt-prog-txt" id="btProgTxt">0%</span>
+      </div>
+      <p class="bt-dash-note">官网未直接返回已完成学时，此处按「应完成总学时 × 完成比例」折算；一键补齐会多安排约 1 学时兜底，确保刷完达标</p>
+      <div class="bt-dash-actions">
+        <button class="btn primary" id="btnFillGap" type="button">⚡ 一键补齐缺口</button>
+      </div>
+    </section>
+
+    <!-- B. 党性教育资源库 -->
+    <div class="bt-section-head">
+      <h2 class="bt-section-title">党的创新理论教育和党性教育资源库</h2>
+      <span class="bt-section-sub">仅此库专题班计入基本培训学时</span>
+    </div>
+
+    <div class="bt-toolbar">
+      <span class="bt-pool-info" id="btPoolInfo"></span>
+      <div class="bt-toolbar-btns">
+        <button id="btnShuffle" class="btn small" type="button">🔄 换一换</button>
+        <button id="btnReset" class="btn small ghost" type="button">重置列表</button>
+      </div>
+    </div>
+
+    <p id="btMsg" class="msg"></p>
+    <div id="btGrid" class="cover-grid"></div>
+  </div>
+</div>
+
+<!-- 补齐缺口确认弹窗 -->
+<div class="modal-mask" id="fillModal">
+  <div class="modal-box">
+    <div class="modal-title">一键补齐基本培训缺口</div>
+    <div class="modal-body">
+      <p id="fillModalText">正在读取缺口…</p>
+      <p class="bt-tip">系统将自动「换一换」累积候选专题班，按学时从短到长报名并开刷，
+      累计学时达到缺口即止。报名为串行执行以降低风控；平台学时到账可能有分钟级延迟，
+      完成后可回此页面查看最新进度。</p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn ghost" id="fillCancel" type="button">取消</button>
+      <button class="btn primary" id="fillConfirm" type="button">开始补齐</button>
+    </div>
+  </div>
+</div>
+
+<!-- 补齐进度弹窗 -->
+<div class="modal-mask" id="fillProgressModal">
+  <div class="modal-box">
+    <div class="modal-title">补齐任务进行中</div>
+    <div class="modal-body">
+      <p id="fillStage">初始化…</p>
+      <p class="bt-pool-info" id="fillDetail"></p>
+      <div class="bt-prog"><div class="bt-prog-bar">
+        <i id="fillProgInner" style="width:0%"></i>
+      </div><span class="bt-prog-txt" id="fillProgTxt">0%</span></div>
+      <div id="fillResult" class="bt-fill-result"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn primary hidden" id="fillDoneBtn" type="button">完成</button>
+    </div>
+  </div>
+</div>
+
+{% set active_tab = 'home' %}
+{% include "_v2_tabbar.html" %}
+
+<!-- 公共外壳脚本（返回键/玻璃tab/占位）+ 业务脚本（已做无侧边栏防御） -->
+<script type="module" src="/static/vendor/components.js?v=20261211s"></script>
+<script type="module" src="/static/home_v2.js?v=20261211s"></script>
+<script src="/static/basic_train.js?v=20261211s"></script>
+</body>
+</html>

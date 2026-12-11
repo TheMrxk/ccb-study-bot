@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>题库管理 · 建行学习</title>
+<link rel="stylesheet" href="/static/style.css?v=20261211s">
+<link rel="stylesheet" href="/static/home_v2.css?v=20261211s">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#4a7bff">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js"));}</script>
+</head>
+<body>
+<div class="phone" id="mainArea">
+  {% set page_title = "题库管理" %}
+  {% include "_v2_topbar.html" %}
+  <div class="v2-body">
+<div class="app">
+<section class="card">
+        <h2 class="bank-import-title">📥 从已考成绩导入题库</h2>
+        <p class="tip dim">适用于「允许查看正确答案」的考试：本账号手动考过且已出成绩后，粘贴考试链接即可一键整理成可复用题库，无需重新考试、不消耗考试机会。</p>
+        <form class="bank-import-row" id="importForm">
+          <input id="importLink" placeholder="粘贴考试介绍链接（含 arrangeId）或直接粘贴 arrangeId"
+                 autocomplete="off" inputmode="url">
+          <button class="btn primary" id="btnImport" type="submit">导入题库</button>
+        </form>
+        <p id="importMsg" class="msg"></p>
+      </section>
+
+      <section class="card">
+        <p class="tip dim">本地共享题库，所有账号攒取、全员复用。可单个/批量导出（文件名=考试名）或删除。</p>
+        <div class="bank-toolbar">
+          <label class="bank-check-all"><input type="checkbox" id="chkAll"> 全选</label>
+          <div class="bank-toolbar-btns">
+            <button class="btn" id="btnExportSel" type="button">导出所选</button>
+            <button class="btn danger" id="btnDeleteSel" type="button">删除所选</button>
+          </div>
+        </div>
+        <div id="bankList" class="bank-list"><p class="tip dim">加载中…</p></div>
+        <p id="bankMsg" class="msg"></p>
+      </section>
+    </div>
+  </div>
+</div>
+{% set active_tab = "tools" %}
+{% include "_v2_tabbar.html" %}
+<script type="module" src="/static/vendor/components.js?v=20261211s"></script>
+<script type="module" src="/static/home_v2.js?v=20261211s"></script>
+<script src="/static/bank.js?v=20261211s"></script>
+</body>
+</html>

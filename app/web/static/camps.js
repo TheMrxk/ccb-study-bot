@@ -12,14 +12,14 @@ function postForm(url, data = {}) {
 
 // ---- 侧边栏 ----
 const sidebar = $("#sidebar"), mask = $("#sidebarMask");
-const openSb = () => { sidebar.classList.add("open"); mask.classList.add("show"); };
-const closeSb = () => { sidebar.classList.remove("open"); mask.classList.remove("show"); };
-$("#btnToggle").addEventListener("click", openSb);
-mask.addEventListener("click", closeSb);
+const openSb = () => { if (sidebar && mask) { sidebar.classList.add("open"); mask.classList.add("show"); } };
+const closeSb = () => { if (sidebar && mask) { sidebar.classList.remove("open"); mask.classList.remove("show"); } };
+$("#btnToggle")?.addEventListener("click", openSb);
+mask?.addEventListener("click", closeSb);
 document.querySelectorAll(".sb-item.parent").forEach((p) =>
   p.addEventListener("click", () =>
     p.parentElement.querySelector(".sb-submenu")?.classList.toggle("open")));
-$("#btnLogout").addEventListener("click", async () => {
+$("#btnLogout")?.addEventListener("click", async () => {
   await postForm("/api/logout");
   location.href = "/login";
 });
@@ -69,7 +69,10 @@ function cardHtml(it) {
   <div class="cover-card camp-card" data-id="${it.id}">
     <div class="cover-media">${cover}</div>
     <div class="cover-title" title="${it.title}">${it.title}</div>
-    <div class="cover-meta">⏱ ${Number(it.hours || 0).toFixed(1)} 学时${it.joined && it.done_hours ? ` · 已得 ${Number(it.done_hours).toFixed(1)}` : ""}</div>
+    <div class="cover-meta cover-meta-stack">
+      <span class="cover-meta-row">⏱ ${Number(it.hours || 0).toFixed(1)} 学时</span>
+      ${it.joined && it.done_hours ? `<span class="cover-meta-row">✓ 已得 ${Number(it.done_hours).toFixed(1)}</span>` : ""}
+    </div>
     ${body}
   </div>`;
 }
@@ -120,7 +123,7 @@ grid.addEventListener("click", async (e) => {
   btn.textContent = "加入中…";
   try {
     const j = await postForm(`/api/camps/${id}/join`, {});
-    if (j.ok) location.href = `/camps/${id}`;
+    if (j.ok) location.href = window.v2go ? window.v2go(`/camps/${id}`) : `/camps/${id}`;
     else throw new Error(j.error || "加入失败");
   } catch (err) {
     btn.disabled = false;
@@ -129,5 +132,5 @@ grid.addEventListener("click", async (e) => {
   }
 });
 
-$("#btnRefresh").addEventListener("click", load);
+$("#btnRefresh")?.addEventListener("click", load);
 load();

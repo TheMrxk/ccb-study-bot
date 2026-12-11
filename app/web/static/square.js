@@ -13,10 +13,10 @@ function postForm(url, data = {}) {
 
 // ---- 侧边栏 ----
 const sidebar = $("#sidebar"), mask = $("#sidebarMask");
-const openSb = () => { sidebar.classList.add("open"); mask.classList.add("show"); };
-const closeSb = () => { sidebar.classList.remove("open"); mask.classList.remove("show"); };
-$("#btnToggle").addEventListener("click", openSb);
-mask.addEventListener("click", closeSb);
+const openSb = () => { if (sidebar && mask) { sidebar.classList.add("open"); mask.classList.add("show"); } };
+const closeSb = () => { if (sidebar && mask) { sidebar.classList.remove("open"); mask.classList.remove("show"); } };
+$("#btnToggle")?.addEventListener("click", openSb);
+mask?.addEventListener("click", closeSb);
 document.querySelectorAll(".sb-item.parent").forEach((p) =>
   p.addEventListener("click", () =>
     p.parentElement.querySelector(".sb-submenu")?.classList.toggle("open")));
@@ -25,7 +25,7 @@ document.querySelectorAll(".placeholder").forEach((el) =>
     e.preventDefault();
     alert(el.dataset.placeholder || "功能开发中");
   }));
-$("#btnLogout").addEventListener("click", async () => {
+$("#btnLogout")?.addEventListener("click", async () => {
   await postForm("/api/logout");
   location.href = "/login";
 });
@@ -58,10 +58,11 @@ function cardHtml(it) {
   const cover = it.cover
     ? `<img class="cover-img" src="${it.cover}" alt="" loading="lazy">`
     : `<div class="cover-noimg">📘</div>`;
-  const meta = [
-    it.hours ? `⏱ ${fmt(it.hours)} 学时` : "",
-    it.persons ? `👥 ${it.persons} 人学过` : "",
-  ].filter(Boolean).join(" · ");
+  // 学时、人数拆成独立两行，避免长度换行导致卡片高低不一、学习按钮错位
+  const metaHtml = [
+    it.hours ? `<span class="cover-meta-row">⏱ ${fmt(it.hours)} 学时</span>` : "",
+    it.persons ? `<span class="cover-meta-row">👥 ${it.persons} 人学过</span>` : "",
+  ].filter(Boolean).join("");
   // 进程锁：本地正在播放 -> 按钮锁定为「观看中」，任何操作不可再选
   let btn;
   if (it.local_state === "playing") {
@@ -75,7 +76,7 @@ function cardHtml(it) {
   <div class="cover-card${it.local_state === "playing" ? " is-playing" : ""}">
     <div class="cover-media">${cover}</div>
     <div class="cover-title" title="${it.title}">${it.title}</div>
-    <div class="cover-meta">${meta}</div>
+    <div class="cover-meta cover-meta-stack">${metaHtml}</div>
     <div class="cover-author">${it.author ? "🎤 " + it.author : it.dept || ""}</div>
     ${btn}
   </div>`;
@@ -145,7 +146,7 @@ grid.addEventListener("click", async (e) => {
   try {
     await postForm("/api/capture",
       { url: "https://u.ccb.com" + path, kind: KIND });
-    location.href = "/";
+    location.href = window.v2go ? window.v2go("/") : "/";
   } catch (err) {
     btn.disabled = false;
     btn.textContent = "学习";
@@ -154,7 +155,7 @@ grid.addEventListener("click", async (e) => {
 });
 
 // 搜索
-$("#searchForm").addEventListener("submit", (e) => {
+$("#searchForm")?.addEventListener("submit", (e) => {
   e.preventDefault();
   offset = 0; hasMore = true;
   keyword = $("#searchInput").value.trim();
@@ -165,7 +166,7 @@ moreBtn.addEventListener("click", () => load(false));
 
 // 学习前10节：只选可学的新课（.cover-learn），自动跳过「观看中」锁定项。
 // 已加载不足10节可学课时，先自动加载更多再选。
-$("#btnLearn10").addEventListener("click", async () => {
+$("#btnLearn10")?.addEventListener("click", async () => {
   const TAKE = 10;
   const btn = $("#btnLearn10");
   btn.disabled = true;
@@ -198,7 +199,7 @@ $("#btnLearn10").addEventListener("click", async () => {
       } catch (e) { /* 单条失败继续，不阻塞其余 */ }
     }
     msg.textContent = `已启动 ${ok}/${urls.length} 节，跳转主页…`;
-    setTimeout(() => (location.href = "/"), 600);
+    setTimeout(() => (location.href = window.v2go ? window.v2go("/") : "/"), 600);
   } finally {
     btn.disabled = false;
   }

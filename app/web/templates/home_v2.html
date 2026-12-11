@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>建行学习 · 所向无敌</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#4a7bff">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="/static/home_v2.css?v=20261211s">
+<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js"));}</script>
+</head>
+<body>
+
+{% include "_sidebar_v2.html" %}
+
+<div class="phone" id="mainArea">
+
+  <!-- 顶部：slogan + 搜索框 + 三横线 -->
+  <header class="top">
+    <div class="top-row">
+      <div class="logo">建行学习·<span class="b">所向无敌</span></div>
+      <form class="search-box" id="topSearch">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+        <input type="search" placeholder="搜索课程 / 考试 / 工具" aria-label="搜索">
+      </form>
+      <button class="hamburger-r" id="btnToggle" type="button" aria-label="菜单">
+        <span></span><span></span><span></span>
+      </button>
+    </div>
+    <div class="hello">{{ greeting }}，{{ cn_name }} <span class="wave">👋</span></div>
+    <div class="subtip" id="heroSubtip">学时数据加载中…</div>
+  </header>
+
+  <!-- 蓝色学时总览：基本培训后端暂无接口先占位，集中/网络接真实 hours_cards -->
+  <section class="hero">
+    <div class="hero-head">
+      <div class="ring">
+        <svg width="88" height="88" viewBox="0 0 88 88">
+          <circle cx="44" cy="44" r="38" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="9"/>
+          <circle id="ringProg" cx="44" cy="44" r="38" fill="none" stroke="#fff" stroke-width="9"
+            stroke-linecap="round" stroke-dasharray="238.76" stroke-dashoffset="238.76"
+            data-ring-pct="{{ ring_pct if ring_pct is defined else 0 }}"/>
+        </svg>
+        <div class="rc"><b id="ringNum">--</b><span>总完成率</span></div>
+      </div>
+      <div class="ht">
+        <h2>学时总览</h2>
+        <span class="hero-badge" id="heroBadge">读取中…</span>
+      </div>
+    </div>
+    <div class="metrics">
+      {# 三列统一来自 hours_cards：基本培训(PersonCenter 240) + 集中培训 + 网络自学。
+         任一缺失（如登录失效/接口失败）显式占位，不整块消失。 #}
+      {% set hc_basic = hours_cards | selectattr('name','equalto','基本培训') | list | first %}
+      {% set hc_central = hours_cards | selectattr('name','equalto','今年集中培训') | list | first %}
+      {% set hc_online = hours_cards | selectattr('name','equalto','今年网络自学') | list | first %}
+      {% set metric_cols = [
+        (hc_basic, '基本培训', '接口待接入'),
+        (hc_central, '集中培训', '登录失效'),
+        (hc_online, '网络自学', '登录失效')
+      ] %}
+      {% for hc, fallback_name, empty_stat in metric_cols %}
+      <div class="metric">
+        <div class="mname">{{ hc.name.replace('今年','') if hc else fallback_name }}</div>
+        {% if hc %}
+        <div class="mnum">{{ hc.done }}<em>/{{ hc.target }}</em></div>
+        {% if hc.pct >= 100 %}
+        <div class="mstat done">✓ 已达标</div>
+        <div class="mbar"><i style="width:100%"></i></div>
+        {% else %}
+        <div class="mstat ing">进行中 {{ hc.pct }}%</div>
+        <div class="mbar"><i style="width:{{ hc.pct }}%"></i></div>
+        {% endif %}
+        {% else %}
+        <div class="mnum">--<em> / --</em></div>
+        <div class="mstat ing">{{ empty_stat }}</div>
+        <div class="mbar"><i style="width:0"></i></div>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <!-- 快捷服务：8 个真实功能 + 学习排行占位 + 消息通知(公告)；右上角 + 自定义占位 -->
+  <h3 class="sec-title">快捷服务</h3>
+  <div class="grid-wrap">
+    <button class="custom-plus" id="btnCustom" aria-label="自定义快捷功能" title="自定义快捷功能">+</button>
+    <div class="grid8" id="quickGrid">
+      <a class="mod" href="/v2/basic-train"><div class="ic">🎓</div><div class="mn">基本培训</div></a>
+      <a class="mod" href="/v2/central-train"><div class="ic">📘</div><div class="mn">集中培训</div></a>
+      <a class="mod" href="/v2/online-train"><div class="ic">🌐</div><div class="mn">网络自学</div></a>
+      <a class="mod" href="/v2/capture"><div class="ic">🎯</div><div class="mn">抓取课程</div></a>
+      <a class="mod" href="/v2/exam"><div class="ic">📝</div><div class="mn">考试助手</div></a>
+      <a class="mod" href="/v2/qr-visit"><div class="ic">📈</div><div class="mn">营销工具</div></a>
+      <a class="mod" href="/v2/my-history"><div class="ic">📁</div><div class="mn">历史课程</div></a>
+      <a class="mod" href="/v2/play-settings"><div class="ic">⚙️</div><div class="mn">系统设置</div></a>
+      <div class="mod js-placeholder" data-placeholder="学习排行功能开发中，敬请期待"><div class="ic">🏆</div><div class="mn">学习排行</div></div>
+      <div class="mod" id="btnNotice"><div class="ic">🔔</div><div class="mn">消息通知</div></div>
+    </div>
+  </div>
+
+  <!-- 正在学习：接真实 buckets.watching；空态引导去看板 -->
+  <h3 class="sec-title">
+    正在学习
+    <a class="sec-more" href="/learn-board">全部 ›</a>
+  </h3>
+  <div id="recentList">
+    {% for c in buckets.watching[:4] %}
+    <a class="recent" href="/courses/{{ c.id }}">
+      <div class="ric {{ 't-workshop' if c.kind == 'workshop' else ('t-micro' if c.kind == 'wk' else 't-course') }}">
+        <span class="ric-ico">{{ '👥' if c.kind == 'workshop' else ('🎬' if c.kind == 'wk' else '📚') }}</span>
+        <span class="ric-tag">{{ '专题班' if c.kind == 'workshop' else ('微课' if c.kind == 'wk' else '课程') }}</span>
+      </div>
+      <div class="rbody">
+        <b>{{ c.title }}</b>
+        <div class="rmeta">{{ c.done }}/{{ c.total }} 个视频 · {{ c.pct }}%</div>
+        <div class="rbar"><i style="width:{{ c.pct }}%"></i></div>
+      </div>
+    </a>
+    {% else %}
+    <div class="recent-empty">
+      <p>暂无正在学习的课程</p>
+      <a class="btn-ghost" href="/learn-board">去添加课程</a>
+    </div>
+    {% endfor %}
+  </div>
+
+</div>
+
+<!-- 底部导航：lg-navbar 玻璃组件，4 菜单 -->
+<nav class="tabbar">
+  <lg-navbar id="nav" tone="light" aria-label="主导航">
+    <button aria-current="page">首页</button>
+    <button data-go="/learn-board">学习</button>
+    <button data-go="/v2/tools">工具</button>
+    <button data-go="/v2/mine">我的</button>
+  </lg-navbar>
+</nav>
+
+<!-- 消息通知弹层：复用公告模块 /api/announcement -->
+<div class="modal-mask" id="noticeModal">
+  <div class="modal-box">
+    <div class="modal-title">🔔 消息通知</div>
+    <div class="modal-body" id="noticeBody"><p class="tip dim">加载中…</p></div>
+    <div class="modal-footer"><button class="btn-ghost primary" id="closeNotice" type="button">关闭</button></div>
+  </div>
+</div>
+
+<!-- 自定义快捷功能占位弹层 -->
+<div class="modal-mask" id="customModal">
+  <div class="modal-box">
+    <div class="modal-title">自定义快捷功能</div>
+    <div class="modal-body"><p class="tip dim">排序 / 显隐功能开发中，将保存在本机（localStorage），敬请期待。</p></div>
+    <div class="modal-footer"><button class="btn-ghost primary" id="closeCustom" type="button">知道了</button></div>
+  </div>
+</div>
+
+<script src="/static/sidebar.js?v=20261211s"></script>
+<script type="module" src="/static/vendor/components.js?v=20261211s"></script>
+<script type="module" src="/static/home_v2.js?v=20261211s"></script>
+<script src="/static/prefetch.js?v=20261211s"></script>
+</body>
+</html>

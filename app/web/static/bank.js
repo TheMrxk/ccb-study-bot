@@ -76,7 +76,7 @@ function selected() {
   return [...document.querySelectorAll(".bank-chk:checked")].map((c) => c.value);
 }
 
-$("#bankList").addEventListener("click", async (e) => {
+$("#bankList")?.addEventListener("click", async (e) => {
   const btn = e.target.closest("button[data-act]");
   if (!btn) return;
   const card = btn.closest(".bank-card");
@@ -85,7 +85,7 @@ $("#bankList").addEventListener("click", async (e) => {
   const act = btn.dataset.act;
 
   if (act === "export") {
-    window.location.href = `/api/bank/export?arrangeId=${encodeURIComponent(id)}`;
+    window.location.href = window.v2go ? window.v2go(`/api/bank/export?arrangeId=${encodeURIComponent(id)}`) : `/api/bank/export?arrangeId=${encodeURIComponent(id)}`;
   } else if (act === "delete") {
     if (!confirm(`确定删除题库「${bank.examName}」（${bank.questionCount} 题）？不可恢复。`)) return;
     try { await postForm("/api/bank/delete", { arrangeIds: id }); load(); }
@@ -118,14 +118,14 @@ async function showContrib(id, name) {
   } catch (e) { alert(e.message); }
 }
 
-$("#chkAll").addEventListener("change", () => {
+$("#chkAll")?.addEventListener("change", () => {
   document.querySelectorAll(".bank-chk").forEach((c) => (c.checked = $("#chkAll").checked));
 });
-$("#btnExportSel").addEventListener("click", () => {
+$("#btnExportSel")?.addEventListener("click", () => {
   const ids = selected();
   if (!ids.length) return alert("请先勾选题库");
   if (ids.length === 1) {
-    window.location.href = `/api/bank/export?arrangeId=${encodeURIComponent(ids[0])}`;
+    window.location.href = window.v2go ? window.v2go(`/api/bank/export?arrangeId=${encodeURIComponent(ids[0])}`) : `/api/bank/export?arrangeId=${encodeURIComponent(ids[0])}`;
   } else {
     const f = document.createElement("form");
     f.method = "POST"; f.action = "/api/bank/export-batch";
@@ -133,7 +133,7 @@ $("#btnExportSel").addEventListener("click", () => {
     f.appendChild(inp); document.body.appendChild(f); f.submit(); f.remove();
   }
 });
-$("#btnDeleteSel").addEventListener("click", async () => {
+$("#btnDeleteSel")?.addEventListener("click", async () => {
   const ids = selected();
   if (!ids.length) return alert("请先勾选题库");
   if (!confirm(`确定删除选中的 ${ids.length} 个题库？不可恢复。`)) return;
@@ -153,5 +153,44 @@ $("#btnLogout")?.addEventListener("click", async () => {
   if (!confirm("退出登录？")) return;
   await postForm("/api/logout", {}); location.href = "/login";
 });
+
+// ---- 从已考成绩导入题库（v5.2，只读建行不重新开考） ----
+const importForm = $("#importForm");
+const importLink = $("#importLink");
+const importBtn = $("#btnImport");
+const importMsg = $("#importMsg");
+if (importForm) {
+  importForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const link = importLink.value.trim();
+    if (!link) { importMsg.className = "msg err"; importMsg.textContent = "请先粘贴考试链接"; return; }
+    importBtn.disabled = true;
+    const oldText = importBtn.textContent;
+    importBtn.textContent = "整理中…";
+    importMsg.className = "msg";
+    importMsg.textContent = "正在读取历史成绩并整理标准答案，请勿关闭页面…";
+    try {
+      const r = await fetch("/api/bank/import-history", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ link }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || j.ok === false) throw new Error(j.error || `HTTP ${r.status}`);
+      importMsg.className = "msg ok";
+      importMsg.textContent =
+        `✅ 已整理「${j.exam_name || j.arrange_id}」：本次新增 ${j.added} 题，题库共 ${j.total} 题` +
+        (j.picked_score != null ? `（取自 ${j.picked_score} 分的历史场次，共 ${j.attempts} 场可查）` : "");
+      importLink.value = "";
+      load();  // 刷新题库列表
+    } catch (err) {
+      importMsg.className = "msg err";
+      importMsg.textContent = err.message;
+    } finally {
+      importBtn.disabled = false;
+      importBtn.textContent = oldText;
+    }
+  });
+}
 
 load();

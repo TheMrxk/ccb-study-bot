@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>网络自学 · 建行学习</title>
+  <link rel="stylesheet" href="/static/style.css?v=20261211s">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#4a7bff">
+  <link rel="apple-touch-icon" href="/static/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js"));}</script>
+</head>
+<body>
+
+<div class="sidebar-mask" id="sidebarMask"></div>
+<aside class="sidebar" id="sidebar">
+  <div class="sb-user">
+    <div class="sb-user-name">{{ cn_name }}</div>
+    <div class="sb-user-sub">建行学习</div>
+  </div>
+
+  <a class="mb-card" id="memberCard" href="/redeem"></a>
+  <nav class="sb-nav">
+    <a class="sb-item" href="/"><span class="sb-ico">🏠</span>主页</a>
+    <a class="sb-item" href="/search"><span class="sb-ico">🔎</span>全站搜索</a>
+
+    <div class="sb-group">
+      <div class="sb-item parent"><span class="sb-ico">🎓</span>基本培训<span class="sb-caret">▾</span></div>
+      <div class="sb-submenu">
+        <a class="sb-subitem" href="/basic-train">任务总览</a>
+        <a class="sb-subitem placeholder" href="#" data-placeholder="训练营线路二期上线，敬请期待">训练营（二期）</a>
+      </div>
+    </div>
+
+    <div class="sb-group">
+      <div class="sb-item parent"><span class="sb-ico">📘</span>集中培训<span class="sb-caret">▾</span></div>
+      <div class="sb-submenu">
+        <a class="sb-subitem" href="/central-train">一键刷满</a>
+        <a class="sb-subitem" href="/workshops">专题班</a>
+        <a class="sb-subitem" href="/camps">训练营</a>
+      </div>
+    </div>
+    <div class="sb-group">
+      <div class="sb-item parent"><span class="sb-ico">🌐</span>网络自学<span class="sb-caret">▾</span></div>
+      <div class="sb-submenu open">
+        <a class="sb-subitem active" href="/online-train">一键刷满</a>
+        <a class="sb-subitem" href="/square/course">课程</a>
+        <a class="sb-subitem" href="/square/wk">微课</a>
+      </div>
+    </div>
+    <div class="sb-group">
+      <div class="sb-item parent"><span class="sb-ico">🎯</span>抓取课程<span class="sb-caret">▾</span></div>
+      <div class="sb-submenu">
+        <a class="sb-subitem" href="/capture">一键抓取</a>
+        <a class="sb-subitem" href="/my-history">历史课程</a>
+      </div>
+    </div>
+    <div class="sb-group">
+      <div class="sb-item parent"><span class="sb-ico">📈</span>营销工具<span class="sb-caret">▾</span></div>
+      <div class="sb-submenu">
+        <a class="sb-subitem" href="/qr-visit">二维码浏览量</a>
+      </div>
+    </div>
+    <div class="sb-group">
+      <div class="sb-item parent"><span class="sb-ico">📝</span>考试助手<span class="sb-caret">▾</span></div>
+      <div class="sb-submenu">
+        <a class="sb-subitem" href="/exam">自动考试</a>
+        <a class="sb-subitem" href="/exam/bank">题库管理</a>
+      </div>
+    </div>
+    <div class="sb-group">
+      <div class="sb-item parent"><span class="sb-ico">⚙️</span>系统设置<span class="sb-caret">▾</span></div>
+      <div class="sb-submenu">
+        <a class="sb-subitem" href="/play-settings">播放设置</a>
+        <a class="sb-subitem" href="/ai-settings">AI 设置</a>
+      </div>
+    </div>
+    <a class="sb-item" href="#" id="openAbout"><span class="sb-ico">ℹ️</span>关于</a>
+  </nav>
+  <button class="sb-logout" id="btnLogout" type="button">退出登录</button>
+</aside>
+
+<div class="main" id="mainArea">
+  <div class="wrap">
+    <header class="main-header">
+      <button class="hamburger" id="btnToggle" type="button" aria-label="菜单">☰</button>
+      <h1>网络自学</h1>
+    </header>
+
+    <!-- A. 学时仪表盘 -->
+    <section class="bt-dash" id="btDash">
+      <div class="bt-dash-head">
+        <span class="bt-dash-title">今年网络自学任务</span>
+        <span class="bt-dash-range" id="otRange">本年度</span>
+      </div>
+      <div class="bt-dash-nums">
+        <div class="bt-num">
+          <span class="bt-num-big" id="otActual">—</span>
+          <span class="bt-num-label">已完成（学时）</span>
+        </div>
+        <div class="bt-num-sep">/</div>
+        <div class="bt-num">
+          <span class="bt-num-big bt-num-standard" id="otTarget">—</span>
+          <span class="bt-num-label">应完成（学时）</span>
+        </div>
+        <div class="bt-num bt-num-gap">
+          <span class="bt-num-big bt-gap-val" id="otGap">—</span>
+          <span class="bt-num-label">还差（学时）</span>
+        </div>
+      </div>
+      <div class="bt-prog">
+        <div class="bt-prog-bar"><i id="otProgInner" style="width:0%"></i></div>
+        <span class="bt-prog-txt" id="otProgTxt">0%</span>
+      </div>
+      <p class="bt-dash-note">学时取自官网网络自学口径；一键极速刷满只刷微课、按学时从短到长全并发，自动凑够年度目标</p>
+      <div class="bt-dash-actions">
+        <button class="btn primary" id="btnFillGap" type="button">⚡ 一键极速刷满</button>
+      </div>
+    </section>
+
+    <!-- B. 微课资源库（分页广场，加载更多） -->
+    <div class="bt-section-head">
+      <h2 class="bt-section-title">微课广场</h2>
+      <span class="bt-section-sub">只刷最短微课，极速凑满网络自学学时</span>
+    </div>
+
+    <div class="bt-toolbar">
+      <span class="bt-pool-info" id="btPoolInfo"></span>
+      <div class="bt-toolbar-btns">
+        <button id="btnReload" class="btn small" type="button">🔄 刷新</button>
+      </div>
+    </div>
+
+    <p id="btMsg" class="msg"></p>
+    <div id="btGrid" class="cover-grid"></div>
+    <div class="load-more">
+      <button id="btnMore" class="btn small ghost" type="button">加载更多</button>
+    </div>
+  </div>
+</div>
+
+<!-- 极速刷满确认弹窗 -->
+<div class="modal-mask" id="fillModal">
+  <div class="modal-box">
+    <div class="modal-title">一键极速刷满网络自学</div>
+    <div class="modal-body">
+      <p id="fillModalText">正在读取缺口…</p>
+      <p class="bt-tip">系统自动扫描未学微课，按学时从短到长优选、全并发刷够年度目标（保守值 51 学时）。
+      微课短小，全并发速度最快；平台学时到账可能有分钟级延迟，完成后可回此页面查看最新进度。</p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn ghost" id="fillCancel" type="button">取消</button>
+      <button class="btn primary" id="fillConfirm" type="button">开始刷满</button>
+    </div>
+  </div>
+</div>
+
+<!-- 刷满进度弹窗（极速接口为同步返回，用倒计时锁定等待） -->
+<div class="modal-mask" id="fillProgressModal">
+  <div class="modal-box">
+    <div class="modal-title">极速刷满进行中</div>
+    <div class="modal-body">
+      <p id="fillStage">正在选课并开刷，请勿退出页面…</p>
+      <p class="bt-pool-info" id="fillDetail"></p>
+      <div id="fillResult" class="bt-fill-result"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn primary hidden" id="fillDoneBtn" type="button">完成</button>
+    </div>
+  </div>
+</div>
+
+<script src="/static/sidebar.js?v=20261211s"></script>
+<script src="/static/online_train.js?v=20261211s"></script>
+</body>
+</html>

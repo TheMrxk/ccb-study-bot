@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>题库管理 · 建行学习</title>
-  <link rel="stylesheet" href="/static/style.css?v=20261130b">
+  <link rel="stylesheet" href="/static/style.css?v=20261211s">
   <link rel="manifest" href="/manifest.webmanifest">
   <meta name="theme-color" content="#4a7bff">
 </head>
@@ -20,10 +20,19 @@
     <a class="mb-card" id="memberCard" href="/redeem"></a>
     <nav class="sb-nav">
       <a class="sb-item" href="/"><span class="sb-ico">🏠</span>主页</a>
+    <a class="sb-item" href="/search"><span class="sb-ico">🔎</span>全站搜索</a>
+      <div class="sb-group">
+        <div class="sb-item parent"><span class="sb-ico">🎓</span>基本培训<span class="sb-caret">▾</span></div>
+        <div class="sb-submenu">
+          <a class="sb-subitem" href="/basic-train">任务总览</a>
+          <a class="sb-subitem placeholder" href="#" data-placeholder="训练营线路二期上线，敬请期待">训练营（二期）</a>
+        </div>
+      </div>
       <div class="sb-group">
         <div class="sb-item parent"><span class="sb-ico">📘</span>集中培训<span class="sb-caret">▾</span></div>
         <div class="sb-submenu">
-          <a class="sb-subitem" href="/workshops">专题班</a>
+          <a class="sb-subitem" href="/central-train">一键刷满</a>
+        <a class="sb-subitem" href="/workshops">专题班</a>
           <a class="sb-subitem" href="/camps">训练营</a>
         </div>
       </div>
@@ -67,6 +76,17 @@
       </header>
 
       <section class="card">
+        <h2 class="bank-import-title">📥 从已考成绩导入题库</h2>
+        <p class="tip dim">适用于「允许查看正确答案」的考试：本账号手动考过且已出成绩后，粘贴考试链接即可一键整理成可复用题库，无需重新考试、不消耗考试机会。</p>
+        <form class="bank-import-row" id="importForm">
+          <input id="importLink" placeholder="粘贴考试介绍链接（含 arrangeId）或直接粘贴 arrangeId"
+                 autocomplete="off" inputmode="url">
+          <button class="btn primary" id="btnImport" type="submit">导入题库</button>
+        </form>
+        <p id="importMsg" class="msg"></p>
+      </section>
+
+      <section class="card">
         <p class="tip dim">本地共享题库，所有账号攒取、全员复用。可单个/批量导出（文件名=考试名）或删除。</p>
         <div class="bank-toolbar">
           <label class="bank-check-all"><input type="checkbox" id="chkAll"> 全选</label>
@@ -81,7 +101,7 @@
     </div>
   </div>
 </div>
-<script src="/static/sidebar.js?v=20261130b"></script>
-<script src="/static/bank.js?v=20261130b"></script>
+<script src="/static/sidebar.js?v=20261211s"></script>
+<script src="/static/bank.js?v=20261211s"></script>
 </body>
 </html>

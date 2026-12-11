@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>观看进度 · 建行学习</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#4a7bff">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="/static/home_v2.css?v=20261211s">
+<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js"));}</script>
+</head>
+<body>
+
+{% include "_sidebar_v2.html" %}
+
+<div class="phone" id="mainArea">
+  <header class="top">
+    <div class="top-row">
+      <div class="logo">观看<span class="b">进度</span></div>
+      <a class="search-box static-link" href="/search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+        <span class="search-ph">搜索课程 / 微课 / 专题班</span>
+      </a>
+      <button class="hamburger-r" id="btnToggle" type="button" aria-label="菜单">
+        <span></span><span></span><span></span>
+      </button>
+    </div>
+    <div class="hello">学习看板 <span class="wave">📚</span></div>
+    <div class="subtip">添加课程并跟踪三种观看状态</div>
+  </header>
+
+  <!-- 添加课程：从旧主页完整迁移（链接 / 扫码 / 一键拉取） -->
+  <section class="lb-card add-card">
+    <h2 class="lb-h2">添加课程</h2>
+    <form id="addForm">
+      <div class="add-link-row">
+        <span class="add-link-ico">🔗</span>
+        <input name="package_id" id="addInput"
+               placeholder="粘贴课程 / 专题班链接或课程 ID" required
+               autocomplete="off" inputmode="url">
+      </div>
+      <div class="add-actions">
+        <button class="btn-lb" id="btnQrPick" type="button">
+          <span class="add-scan-ico">▣</span> 扫码识别
+        </button>
+        <input type="file" id="qrFile" accept="image/*" hidden>
+        <button class="btn-lb primary add-pull" type="submit">一键拉取</button>
+      </div>
+      <p id="qrHint" class="add-hint">支持粘贴链接，或上传课程二维码自动识别</p>
+    </form>
+    <p id="addMsg" class="msg"></p>
+  </section>
+
+  <!-- 三状态看板：从旧主页完整迁移，类名沿用以便复用交互 -->
+  <section class="lb-card board-card">
+    <div class="tabs" role="tablist">
+      <button class="tab {% if default_tab=='watching' %}active{% endif %}" data-tab="watching" type="button">
+        🔵 正在观看 <span class="tab-count" id="cnt-watching">{{ buckets.watching|length }}</span>
+      </button>
+      <button class="tab {% if default_tab=='ready' %}active{% endif %}" data-tab="ready" type="button">
+        🟡 准备观看 <span class="tab-count" id="cnt-ready">{{ buckets.ready|length }}</span>
+      </button>
+      <button class="tab {% if default_tab=='done' %}active{% endif %}" data-tab="done" type="button">
+        ✅ 已观看 <span class="tab-count" id="cnt-done">{{ buckets.done|length }}</span>
+      </button>
+    </div>
+
+    {% set tab_meta = [
+      ("watching", "正在观看的课程"),
+      ("ready", "已拉取但未开始 / 未全部看完"),
+      ("done", "已全部看完的课程")
+    ] %}
+    {% for key, hint in tab_meta %}
+    <div class="tab-pane {% if default_tab==key %}active{% endif %}" id="pane-{{ key }}">
+      <div class="pane-toolbar">
+        <span class="pane-hint">{{ hint }}</span>
+        <div class="pane-tools">
+          {% if key == 'ready' %}
+          <button class="btn-lb primary small" id="btnStartAllReady" type="button">全部开始</button>
+          <button class="btn-lb small js-clear" data-bucket="ready" type="button">清除记录</button>
+          {% elif key == 'done' %}
+          <button class="btn-lb small js-clear" data-bucket="done" type="button">清除记录</button>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="course-list">
+        {% for c in buckets[key] %}
+        <div class="course-row" data-course="{{ c.id }}">
+          <div class="corner-tag">
+            {% if c.kind == 'workshop' %}<span class="kind-tag ws">专题班</span>
+            {% elif c.kind == 'wk' %}<span class="kind-tag wk">微课</span>
+            {% else %}<span class="kind-tag course">课程</span>{% endif %}
+          </div>
+          <a class="course-main" href="/courses/{{ c.id }}">
+            <div class="course-title">{{ c.title }}</div>
+            <div class="bar mini"><i class="js-bar" style="width:{{ c.pct }}%"></i></div>
+            <div class="course-sub js-sub">{{ c.done }}/{{ c.total }} 个视频 · {{ c.pct }}%</div>
+          </a>
+          <div class="course-actions">
+            {% if key == 'watching' %}<span class="state-tag running">运行中</span>
+            {% elif key == 'done' %}<span class="state-tag done">已完成</span>{% endif %}
+            {% if key == 'watching' %}
+            <button class="btn-lb small danger js-stop" data-course="{{ c.id }}">停止</button>
+            {% else %}
+            <button class="btn-lb small primary js-start" data-course="{{ c.id }}">
+              {% if c.done>0 and c.done<c.total %}继续{% else %}开始{% endif %}</button>
+            {% endif %}
+            <a class="expand-link" href="/courses/{{ c.id }}">›</a>
+          </div>
+        </div>
+        {% else %}
+        <p class="empty">暂无课程。</p>
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+  </section>
+</div>
+
+<!-- 底部导航：学习为当前页 -->
+<nav class="tabbar">
+  <lg-navbar id="nav" tone="light" aria-label="主导航">
+    <button data-go="/">首页</button>
+    <button aria-current="page">学习</button>
+    <button data-go="/v2/tools">工具</button>
+    <button data-go="/v2/mine">我的</button>
+  </lg-navbar>
+</nav>
+<script src="/static/sidebar.js?v=20261211s"></script>
+<script type="module" src="/static/vendor/components.js?v=20261211s"></script>
+<script type="module" src="/static/home_v2.js?v=20261211s"></script>
+<script type="module" src="/static/learn_board.js?v=20261211s"></script>
+<script src="/static/prefetch.js?v=20261211s"></script>
+</body>
+</html>

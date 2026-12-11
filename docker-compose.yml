@@ -2,7 +2,7 @@
 # v5.0：建行登录收口到控制中心，客户端单容器，不再需要本地 login-worker。
 services:
   app:
-    image: ghcr.io/themrxk/ccb-study-app:v5.0.0
+    image: ghcr.io/themrxk/ccb-study-app:v5.7.1
     container_name: ccb-course-bot-app
     restart: unless-stopped
     environment:

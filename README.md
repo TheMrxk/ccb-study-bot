@@ -47,26 +47,7 @@ progress verification.
 - **Credential safety**: username and password are used only in memory for the
   current login — never written to config files or printed in logs.
 
-## 📈 What's New (v5.0)
-
-**Centralized login & membership**
-- **CCB login moved to a central authorization service**: the client no longer
-  ships a local login worker. You enter credentials on the web login page and the
-  authorization service logs in on your behalf; the password is used only in
-  memory, never persisted or logged. The client is now a single container.
-- **Membership card redemption**: self-service cards in the form
-  `CCB-XXXX-XXXX-XXXX`, with validity periods stacked automatically; the sidebar
-  shows membership status and expiry.
-- **Tiered permissions**: non-members can browse, add courses, and run single
-  videos (at most 3 concurrent). Whole-course one-click, whole-class/camp
-  learning, exams, AI answering, QR traffic, and hands-on assignments are
-  member-only.
-- Every action passes three checks (token signature → expiry → feature flag);
-  AI actions force a center re-sync every 30 minutes.
-- Private/self-hosted builds without an authorization configuration run fully
-  unlocked and never contact any external service.
-
-**Earlier releases (v3.36 → v4.18)**
+## 📈 What's New (v3.36 → v4.18)
 
 **Learning core**
 - Multi-account data isolation; switching accounts no longer mixes histories.
@@ -120,7 +101,7 @@ progress verification.
 ## 🧱 Tech Stack
 
 - Backend: Python · FastAPI · SQLAlchemy (async) · SQLite
-- Login: centralized authorization service (single client container, no local login worker)
+- Login: Playwright (in a separate login-worker container)
 - AI: unified OpenAI-compatible client (`aikit`), streaming + failover
 - Frontend: server-rendered pages + vanilla JavaScript
 - Deployment: Docker · Docker Compose
@@ -141,17 +122,13 @@ progress verification.
 
 ### 2. Configuration
 
-The bundled `docker-compose.yml` already points to the official image, so it
-works out of the box. A `.env` file is optional and only needed to change the
-port:
+Copy the `docker-compose.yml` and create a `.env` file in the same directory:
 
 ```dotenv
+CCB_USERNAME=your_username
+CCB_PASSWORD=your_password
 WEB_PORT=8090
 ```
-
-> Since v5.0 you do **not** put CCB credentials in `.env`. After starting, enter
-> them on the web login page; the authorization service logs in on your behalf
-> and the password stays in memory only.
 
 ### 3. Start
 
@@ -159,10 +136,9 @@ WEB_PORT=8090
 docker compose up -d
 ```
 
-Open `http://localhost:8090` and sign in with your CCB learning account. All
-data stays in the local `./data` volume. Batch/member features in the official
-image require an active membership (contact the author for a redemption card);
-read-only browsing, adding courses, and single-video learning always work.
+Open `http://localhost:8090` and log in. All data and cache stay in the local
+`./data` volume. Advanced actions in the official image require an authorized
+platform account (contact the author); read-only browsing is always available.
 
 ---
 

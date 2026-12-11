@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     license_server_url: str = ""
     license_secret: str = ""
 
+    # v5.7 请求级会话签名密钥；留空则回退 license_secret，再缺则启动随机
+    session_secret: str = ""
+
     api_base: str = "https://api.u.ccb.com"
     component_base: str = "https://component.u.ccb.com"
 

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>抓取课程 · 建行学习</title>
+<link rel="stylesheet" href="/static/style.css?v=20261211s">
+<link rel="stylesheet" href="/static/home_v2.css?v=20261211s">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#4a7bff">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js"));}</script>
+</head>
+<body>
+<div class="phone" id="mainArea">
+  {% set page_title = "抓取课程" %}
+  {% include "_v2_topbar.html" %}
+  <div class="v2-body">
+<section class="card">
+      <h2>① 安装抓取书签（仅一次）</h2>
+      <p class="tip">把下面这个链接<b>长按 → 添加书签/收藏</b>（电脑端可直接拖到书签栏）：</p>
+      <a id="bmLink" class="bm-link" href="#">⭐ 抓到这课</a>
+      <p class="tip dim">以后在 u.ccb.com 打开任意课程，点一下这个书签，就会自动跳回本页面开始刷课。</p>
+    </section>
+
+    <section class="card" id="autoCard">
+      <h2>② 正在处理…</h2>
+      <form id="capForm">
+        <input name="url" id="capUrl" value="{{ url }}" readonly>
+        <button class="btn primary" type="submit">开始刷课</button>
+      </form>
+      <p id="capMsg" class="msg"></p>
+    </section>
+  </div>
+</div>
+{% set active_tab = "home" %}
+{% include "_v2_tabbar.html" %}
+<script type="module" src="/static/vendor/components.js?v=20261211s"></script>
+<script type="module" src="/static/home_v2.js?v=20261211s"></script>
+<script src="/static/capture.js?v=20261211s"></script>
+</body>
+</html>

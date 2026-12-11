@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>我的 · 建行学习</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#4a7bff">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="/static/home_v2.css?v=20261211s">
+<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js"));}</script>
+</head>
+<body>
+
+{% include "_sidebar_v2.html" %}
+
+<div class="phone" id="mainArea">
+  {% set root_title = "我的" %}
+  {% include "_v2_root_topbar.html" %}
+
+  <div class="v2-body root-body">
+    <!-- 统一用户卡：身份徽章(含有效期) + 个人信息 + 已解锁功能，数据来自 /api/status -->
+    <section class="id-card" id="mineIdCard">
+      <!-- 顶部蓝色身份区：整块可点跳会员页，尾部 › 箭头 -->
+      <a class="id-head" id="mineVipCard" href="/v2/redeem">
+        <div class="id-avatar" id="mineAvatar">—</div>
+        <div class="id-who">
+          <div class="id-name-row">
+            <span class="id-name" id="mineName">加载中…</span>
+            <span class="id-badge" id="mineVipBadge">非会员</span>
+          </div>
+          <div class="id-account" id="mineAccount">—</div>
+        </div>
+        <span class="id-head-go" id="mineVipGo">›</span>
+      </a>
+
+      <!-- 底部：已解锁功能 -->
+      <div class="id-feats">
+        <div class="id-feats-title">已解锁功能</div>
+        <div class="id-feats-list" id="mineFeatures">
+          <span class="id-feat">加载中…</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 常用入口 -->
+    <div class="mine-group-title">常用</div>
+    <div class="mine-menu">
+      <a class="mine-row" href="/v2/redeem"><span class="mine-row-ico">💳</span>会员兑换<span class="mine-row-go">›</span></a>
+      <a class="mine-row" href="/v2/play-settings"><span class="mine-row-ico">⚙️</span>播放设置<span class="mine-row-go">›</span></a>
+      <a class="mine-row" href="/v2/ai-settings"><span class="mine-row-ico">🤖</span>AI 设置<span class="mine-row-go">›</span></a>
+      <div class="mine-row" id="mineAbout"><span class="mine-row-ico">ℹ️</span>关于<span class="mine-row-go">›</span></div>
+    </div>
+
+    <button class="mine-logout" id="mineLogout" type="button">退出登录</button>
+  </div>
+</div>
+
+<!-- 关于弹窗（复用 /api/version + /api/announcement） -->
+<div class="modal-mask" id="mineAboutModal">
+  <div class="modal-box">
+    <div class="modal-title">关于</div>
+    <div class="modal-body" id="mineAboutBody"><p class="tip dim">加载中…</p></div>
+    <div class="modal-footer"><button class="btn-ghost primary" id="mineAboutClose" type="button">关闭</button></div>
+  </div>
+</div>
+
+{% set active_tab = 'mine' %}
+{% include "_v2_tabbar.html" %}
+
+<script src="/static/sidebar.js?v=20261211s"></script>
+<script type="module" src="/static/vendor/components.js?v=20261211s"></script>
+<script type="module" src="/static/mine_v2.js?v=20261211s"></script>
+<script type="module" src="/static/home_v2.js?v=20261211s"></script>
+<script src="/static/prefetch.js?v=20261211s"></script>
+</body>
+</html>

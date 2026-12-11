@@ -1,7 +1,18 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
+/* v5.5 全站过度滚动断层防护：html/body 同底色铺满 + 禁橡皮筋过度滚动链
+   （iOS 对 overscroll-behavior 支持不全，用 background-attachment:fixed 兜底） */
+html {
+  background: #f3f5f9;
+  overscroll-behavior: none;
+}
 body {
   font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
   background: #f3f5f9;
+  background-attachment: fixed;
+  overscroll-behavior-y: none;
+  -webkit-overflow-scrolling: touch;
+  min-height: 100vh;
+  min-height: 100dvh;
   color: #1f2430;
 }
 .wrap { max-width: 860px; margin: 0 auto; padding: 24px 16px 60px; }
@@ -626,27 +637,31 @@ body.sb-pinned .main { margin-left:calc(var(--sb-w) + var(--sb-gap) * 2); }
 }
 @media(min-width:900px){ .cover-grid{ grid-template-columns:repeat(3,1fr); gap:16px; } }
 .cover-card {
-  display:flex; flex-direction:column; gap:7px;
+  display:flex; flex-direction:column; gap:4px;
   background:#fff; border:1px solid var(--line); border-radius:var(--r-lg);
-  padding:0 0 13px; overflow:hidden; box-shadow:var(--sh-sm);
+  padding:0 0 10px; overflow:hidden; box-shadow:var(--sh-sm);
   transition:transform .18s, box-shadow .18s;
 }
 .cover-card:hover { transform:translateY(-2px); box-shadow:var(--sh-md); }
-.cover-media { aspect-ratio:16/10; background:#eef2fb; overflow:hidden; }
+.cover-media { aspect-ratio:16/9.5; background:#eef2fb; overflow:hidden; }
 .cover-img { width:100%; height:100%; object-fit:cover; display:block; }
 .cover-noimg {
   width:100%; height:100%; display:flex; align-items:center; justify-content:center;
-  font-size:34px;
+  font-size:30px;
 }
 .cover-title {
-  font-size:13.5px; font-weight:700; color:var(--ink); line-height:1.35;
-  margin:2px 12px 0;
+  font-size:13px; font-weight:700; color:var(--ink); line-height:1.3;
+  margin:6px 11px 0;
   display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
-  min-height:36px;
+  min-height:34px;
 }
-.cover-meta { font-size:11.5px; color:#6b7280; margin:0 12px; }
+.cover-meta { font-size:11px; color:#6b7280; margin:0 11px; }
+/* 学时/人数等信息拆独立行：紧凑竖排，固定每行一项，杜绝长文本换行撑高导致按钮错位 */
+.cover-meta-stack { display:flex; flex-direction:column; gap:1px; }
+.cover-meta-row { display:block; line-height:1.3; white-space:nowrap;
+  overflow:hidden; text-overflow:ellipsis; }
 .cover-author {
-  font-size:11px; color:#9aa1b0; margin:0 12px 6px;
+  font-size:10.5px; color:#9aa1b0; margin:1px 11px 4px;
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
 }
 .cover-prog { display:flex; align-items:center; gap:7px; margin:0 12px 2px; }
@@ -656,7 +671,12 @@ body.sb-pinned .main { margin-left:calc(var(--sb-w) + var(--sb-gap) * 2); }
   background:linear-gradient(90deg,#3b6fe0,#5b8cf0); border-radius:3px; }
 .cover-prog b { font-size:11px; color:#3b6fe0; font-weight:700; flex:0 0 auto; }
 .cover-joined { margin:0 12px 2px; font-size:11px; color:#2f9e57; font-weight:600; }
-.cover-learn { margin:auto 12px 0; }
+.cover-learn { margin:auto 11px 0; }
+/* v5.6 卡片信息行固定后，按钮钉在卡片底部：同排卡片无论标题/信息几行，按钮水平对齐 */
+.cover-grid .cover-card { height:100%; }
+.cover-grid .cover-card .cover-learn,
+.cover-grid .cover-card .camp-enter,
+.cover-grid .cover-card .camp-join { margin-top:auto; margin-left:11px; margin-right:11px; }
 
 /* 骨架屏占位卡 */
 .sk-card { pointer-events:none; }
@@ -763,6 +783,32 @@ body.sb-pinned .main { margin-left:calc(var(--sb-w) + var(--sb-gap) * 2); }
   white-space:nowrap;
 }
 .seg-btn.active { background:#fff; color:var(--brand-700); box-shadow:0 1px 3px rgba(20,40,90,.15); }
+
+/* ==================== 全站搜索品类 Tab（v5.1） ==================== */
+.search-kinds {
+  display:flex; gap:8px; margin:0 0 14px; overflow-x:auto;
+  -webkit-overflow-scrolling:touch; padding-bottom:2px;
+}
+.search-kinds::-webkit-scrollbar { display:none; }
+.search-kind {
+  flex:0 0 auto; border:1px solid #e3e8f5; background:#fff; color:#4b5563;
+  font-size:13.5px; font-weight:700; padding:8px 20px; border-radius:999px;
+  cursor:pointer; white-space:nowrap; transition:all .15s ease;
+}
+.search-kind.active {
+  background:var(--brand-600,#4a7bff); border-color:var(--brand-600,#4a7bff);
+  color:#fff; box-shadow:0 2px 8px rgba(74,123,255,.3);
+}
+
+/* 首页全站搜索入口（v5.1，与一键拉取分区） */
+.global-search {
+  margin-top:14px; padding-top:14px; border-top:1px dashed #e3e8f5;
+}
+.global-search-label {
+  font-size:12.5px; font-weight:700; color:#6b7280; margin-bottom:8px;
+}
+.global-search-row { display:flex; gap:8px; }
+.global-search-row input { flex:1; min-width:0; }
 
 /* ==================== 考试助手 v1（2026-10） ==================== */
 #examUrl{width:100%;min-height:72px;padding:12px 14px;border:1.5px solid #e3e8f5;border-radius:14px;
@@ -937,6 +983,15 @@ body.exam-modal-open{overflow:hidden;}
 .bank-empty{text-align:center;color:#9aa3b2;padding:40px 0;}
 .bank-empty p{margin-top:8px;font-size:14px;}
 @media (max-width:420px){.bank-card{flex-wrap:wrap;}.bank-actions{width:100%;justify-content:flex-end;}}
+
+/* 从成绩导入题库（v5.2） */
+.bank-import-title{font-size:16px;font-weight:800;color:#2b3445;margin:0 0 6px;}
+.bank-import-row{display:flex;gap:8px;margin-top:10px;}
+.bank-import-row input{flex:1;min-width:0;}
+@media (max-width:480px){
+  .bank-import-row{flex-direction:column;}
+  .bank-import-row .btn{width:100%;}
+}
 
 /* 贡献流水弹窗 */
 .log-modal-mask{position:fixed;inset:0;z-index:2200;background:rgba(20,28,48,.55);display:flex;align-items:center;justify-content:center;padding:18px;}
@@ -1387,3 +1442,64 @@ select { -webkit-appearance:menulist; appearance:menulist; }
 }
 .ps-flash.ok { background: #f0fbf4; color: #1f7a44; border: 1px solid #bfe8cd; }
 .ps-flash.err { background: #fdeceb; color: #c0392b; border: 1px solid #f5c6c2; }
+
+/* ==================== 基本培训模块（v5.3.0） ==================== */
+.bt-dash {
+  background: linear-gradient(135deg, #4a7bff 0%, #6a5cff 100%);
+  border-radius: 18px; padding: 20px; color: #fff;
+  box-shadow: 0 12px 30px -12px rgba(74,123,255,.55);
+  margin-bottom: 18px;
+}
+.bt-dash-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; }
+.bt-dash-title { font-size:16px; font-weight:800; }
+.bt-dash-range { font-size:12px; opacity:.85; background:rgba(255,255,255,.18);
+  padding:3px 10px; border-radius:999px; }
+.bt-dash-nums { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+.bt-num { display:flex; flex-direction:column; gap:4px; }
+.bt-num-big { font-size:30px; font-weight:800; line-height:1; }
+.bt-num-label { font-size:12px; opacity:.85; }
+.bt-num-sep { font-size:26px; opacity:.6; }
+.bt-num-gap { margin-left:auto; text-align:right; }
+.bt-gap-val { color:#ffe08a; }
+.bt-prog { display:flex; align-items:center; gap:10px; margin:16px 0 4px; }
+.bt-prog-bar { flex:1; height:10px; background:rgba(255,255,255,.22); border-radius:999px; overflow:hidden; }
+.bt-prog-bar i { display:block; height:100%; background:#fff; border-radius:999px;
+  transition:width .5s var(--ease); }
+.bt-prog-txt { font-size:13px; font-weight:700; min-width:52px; text-align:right; }
+.bt-dash-actions { margin-top:14px; }
+.bt-dash-actions .btn { background:#fff; color:#4a7bff; border-color:#fff; font-weight:800; }
+.bt-dash-actions .btn:hover { background:#f2f5ff; }
+
+.bt-tabs { display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap; }
+.bt-tab { border:1px solid var(--brand-100); background:#fff; color:var(--brand-700);
+  padding:9px 16px; border-radius:999px; font-size:13px; font-weight:700; cursor:pointer;
+  transition:all .2s var(--ease); }
+.bt-tab.active { background:var(--brand-700); border-color:var(--brand-700); color:#fff;
+  box-shadow:0 6px 14px -6px rgba(74,123,255,.6); }
+.bt-toolbar { display:flex; justify-content:space-between; align-items:center;
+  margin-bottom:12px; gap:10px; flex-wrap:wrap; }
+.bt-pool-info { font-size:12px; color:#9aa1b2; }
+.bt-toolbar-btns { display:flex; gap:8px; }
+.bt-tip { background:#fff8e6; border:1px solid #ffe7a8; color:#8a6d3b;
+  border-radius:10px; padding:10px 12px; font-size:12px; line-height:1.7; }
+.bt-fill-result { margin-top:12px; font-size:13px; max-height:34vh; overflow-y:auto; }
+.bt-fill-result p { margin:0 0 8px; }
+.bt-fill-err { color:#c0392b; font-size:12px; margin:8px 0; }
+.bt-fill-err div { padding:2px 0; border-bottom:1px dashed #f0d5d3; word-break:break-all; }
+
+@media(max-width:640px){
+  .bt-dash { padding:16px; border-radius:14px; }
+  .bt-num-big { font-size:24px; }
+  .bt-num-gap { margin-left:0; text-align:left; width:100%; }
+  .bt-num-sep { display:none; }
+  .bt-tab { flex:1; min-width:0; padding:9px 8px; font-size:12px; }
+}
+
+/* 基本培训·党性教育库标题（v5.3.1） */
+.bt-section-head { margin:6px 0 12px; }
+.bt-section-title { font-size:16px; font-weight:800; color:#1f2430; margin:0 0 3px; }
+.bt-section-sub { font-size:12px; color:#9aa1b2; }
+
+/* 基本培训·学时折算说明（v5.3.2） */
+.bt-dash-note { margin:10px 0 0; font-size:11.5px; line-height:1.6;
+  color:rgba(255,255,255,.82); }

@@ -1,6 +1,20 @@
 // 公共侧边栏：分组展开/收起 + 当前页高亮 + v5.0 会员卡片渲染。
 // 抽屉(汉堡)开关仍由各页面自己的脚本绑定，这里不重复绑定，避免一次点击触发两次。
 (function () {
+  // v5.7 全局会话守卫：任何 API 返回 401（未登录/会话过期/被篡改）自动跳登录页。
+  // 登录页本身不拦截，避免循环跳转。
+  if (!location.pathname.startsWith("/login")) {
+    const _fetch = window.fetch.bind(window);
+    window.fetch = async (...args) => {
+      const resp = await _fetch(...args);
+      if (resp.status === 401) {
+        const url = typeof args[0] === "string" ? args[0] : (args[0] && args[0].url) || "";
+        if (url.startsWith("/api/")) location.href = "/login";
+      }
+      return resp;
+    };
+  }
+
   document.querySelectorAll(".sb-group .parent").forEach((p) => {
     p.addEventListener("click", (e) => {
       e.stopPropagation();

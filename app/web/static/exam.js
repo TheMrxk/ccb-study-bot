@@ -14,16 +14,16 @@ const get = (u) => fetch(u).then((r) => r.json());
 
 // ---- 侧边栏 ----
 const sidebar = $("#sidebar"), mask = $("#sidebarMask");
-const openSb = () => { sidebar.classList.add("open"); mask.classList.add("show"); };
-const closeSb = () => { sidebar.classList.remove("open"); mask.classList.remove("show"); };
-$("#btnToggle").addEventListener("click", openSb);
-mask.addEventListener("click", closeSb);
+const openSb = () => { if (sidebar && mask) { sidebar.classList.add("open"); mask.classList.add("show"); } };
+const closeSb = () => { if (sidebar && mask) { sidebar.classList.remove("open"); mask.classList.remove("show"); } };
+$("#btnToggle")?.addEventListener("click", openSb);
+mask?.addEventListener("click", closeSb);
 $$(".sb-item.parent").forEach((p) => {
   p.addEventListener("click", () => {
     p.parentElement.querySelector(".sb-submenu")?.classList.toggle("open");
   });
 });
-$("#btnLogout").addEventListener("click", async () => {
+$("#btnLogout")?.addEventListener("click", async () => {
   await postForm("/api/logout");
   location.href = "/login";
 });
@@ -55,7 +55,7 @@ $("#aboutModal")?.addEventListener("click", (e) => { if (e.target.id === "aboutM
       m.classList.remove("show");
       try { await postForm("/api/announcement/read", {}); } catch (e) {}
     };
-    $("#closeAnnounce").addEventListener("click", close);
+    $("#closeAnnounce")?.addEventListener("click", close);
   } catch (err) { /* 公告失败不影响主功能 */ }
 })();
 
@@ -76,31 +76,79 @@ function modalPane(name) {
 }
 
 // ---- 考试二维码本地解码（与首页同款 jsQR，后端零图像依赖；支持微信端考试码）----
-function decodeExamQrFile(file) {
+// v5.0.1 增强：多尺度 + 灰度/对比度预处理，对抗屏摄摩尔纹/反光/水印/透视畸变；
+// HEIC/HEIF（iPhone 默认格式）浏览器 canvas 画不出，给明确提示而非笼统的“未识别”。
+function _jsqrFromCanvas(cx, w, h) {
+  try {
+    const data = cx.getImageData(0, 0, w, h);
+    return window.jsQR
+      ? window.jsQR(data.data, w, h, { inversionAttempts: "attemptBoth" })
+      : null;
+  } catch (err) {
+    return null;
+  }
+}
+
+// 灰度 + 对比度拉伸（直方图归一化），削弱摩尔纹/反光、强化码块边缘
+function _enhanceContrast(cx, w, h) {
+  const img = cx.getImageData(0, 0, w, h);
+  const d = img.data;
+  let min = 255, max = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    const g = (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000;
+    if (g < min) min = g;
+    if (g > max) max = g;
+  }
+  const span = max - min || 1;
+  for (let i = 0; i < d.length; i += 4) {
+    const g = (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000;
+    const v = Math.round(((g - min) / span) * 255);
+    d[i] = d[i + 1] = d[i + 2] = v; // 灰度
+  }
+  cx.putImageData(img, 0, 0);
+}
+
+async function decodeExamQrFile(file) {
+  if (window.ensureJsQR) await window.ensureJsQR();   // v5.6.7 按需加载 jsQR
   return new Promise((resolve) => {
+    // HEIC/HEIF：iPhone 默认拍照格式，浏览器无法解码到 canvas
+    if (/image\/hei(c|f)/i.test(file.type) || /\.(hei(c|f))$/i.test(file.name || "")) {
+      resolve({ text: "", heic: true });
+      return;
+    }
     const img = new Image();
     const url = URL.createObjectURL(file);
     img.onload = () => {
       try {
-        const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
-        const w = Math.round(img.width * scale);
-        const h = Math.round(img.height * scale);
-        const c = document.createElement("canvas");
-        c.width = w; c.height = h;
-        const cx = c.getContext("2d", { willReadFrequently: true });
-        cx.drawImage(img, 0, 0, w, h);
-        const data = cx.getImageData(0, 0, w, h);
-        const code = window.jsQR
-          ? window.jsQR(data.data, w, h, { inversionAttempts: "attemptBoth" })
-          : null;
+        const N = Math.max(img.width, img.height);
+        // 多尺度：原图 + 若干降采样，任一成功即返回（屏摄容错）
+        const scales = [1, 1600 / N, 1100 / N, 760 / N]
+          .map((s) => Math.min(1, s))
+          .filter((s, i, arr) => s > 0.2 && arr.indexOf(s) === i);
+        let text = "";
+        for (const s of scales) {
+          const w = Math.max(1, Math.round(img.width * s));
+          const h = Math.max(1, Math.round(img.height * s));
+          // 第一轮：原图直接解
+          const c = document.createElement("canvas");
+          c.width = w; c.height = h;
+          const cx = c.getContext("2d", { willReadFrequently: true });
+          cx.drawImage(img, 0, 0, w, h);
+          let code = _jsqrFromCanvas(cx, w, h);
+          if (code && code.data) { text = code.data; break; }
+          // 第二轮：灰度+对比度增强后再解（对抗摩尔纹/反光/水印）
+          _enhanceContrast(cx, w, h);
+          code = _jsqrFromCanvas(cx, w, h);
+          if (code && code.data) { text = code.data; break; }
+        }
         URL.revokeObjectURL(url);
-        resolve(code && code.data ? code.data : "");
+        resolve({ text: text || "", heic: false });
       } catch (err) {
         URL.revokeObjectURL(url);
-        resolve("");
+        resolve({ text: "", heic: false });
       }
     };
-    img.onerror = () => { URL.revokeObjectURL(url); resolve(""); };
+    img.onerror = () => { URL.revokeObjectURL(url); resolve({ text: "", heic: false }); };
     img.src = url;
   });
 }
@@ -126,7 +174,13 @@ if (btnExamQrPick && examQrFile) {
     examQrHint.className = "add-hint";
     clearTimeout(examQrHintTimer);
     try {
-      const text = await decodeExamQrFile(f);
+      const r = await decodeExamQrFile(f);
+      if (r.heic) {
+        examQrHint.textContent = "iPhone 的 HEIC 照片无法直接识别，请改用截图，或在「设置→相机→格式」选兼容性最好后重拍";
+        examQrHint.className = "add-hint err";
+        return;
+      }
+      const text = r.text || "";
       const m = text.match(/https?:\/\/[^\s"'<>]+/);
       const link = m ? m[0] : text.trim();
       if (link) {
@@ -137,7 +191,7 @@ if (btnExamQrPick && examQrFile) {
         // 成功提示 4 秒后自动恢复默认，避免考试结束返回后仍挂在前台
         examQrHintTimer = setTimeout(resetExamQrHint, 4000);
       } else {
-        examQrHint.textContent = "未识别到有效链接，可手动粘贴";
+        examQrHint.textContent = "未识别到有效链接：请尽量正对屏幕、避免反光，或直接手动粘贴链接";
         examQrHint.className = "add-hint err";
       }
     } finally {
@@ -156,7 +210,7 @@ function fmtTime(sec) {
 }
 
 // ---- 侦察 ----
-$("#btnInspect").addEventListener("click", async () => {
+$("#btnInspect")?.addEventListener("click", async () => {
   const url = $("#examUrl").value.trim();
   const m = $("#inspectMsg");
   if (!url) { m.textContent = "请粘贴考试链接"; m.className = "msg"; return; }
@@ -195,7 +249,7 @@ $("#btnInspect").addEventListener("click", async () => {
   }
 });
 
-$("#btnBack").addEventListener("click", () => {
+$("#btnBack")?.addEventListener("click", () => {
   showCard("input"); $("#inspectMsg").textContent = "";
 });
 
@@ -212,7 +266,7 @@ function aiRiskConfirm() {
     "3) 功能仅供个人学习研究，请自行评估风险。\n\n确定开始 AI 答题？"
   );
 }
-$("#btnAiExam").addEventListener("click", async () => {
+$("#btnAiExam")?.addEventListener("click", async () => {
   const url = $("#examUrl").value.trim();
   const m = $("#inspectMsg");
   if (!url) { m.className = "msg err"; m.textContent = "请先粘贴考试链接"; return; }
@@ -226,7 +280,7 @@ $("#btnAiExam").addEventListener("click", async () => {
     if (!st || !st.enabled) {
       if (confirm((st && st.error ? st.error + "\n\n" : "尚未配置 AI 模型通道。\n") +
                   "是否现在去「AI 设置」配置或测试模型？"))
-        location.href = "/ai-settings";
+        location.href = window.v2go ? window.v2go("/ai-settings") : "/ai-settings";
       return;
     }
     // 2) 风险确认
@@ -248,7 +302,7 @@ $("#btnAiExam").addEventListener("click", async () => {
     const r = await postForm("/api/exam/ai/start",
       { arrangeId: ids.arrangeId, mapId: ids.mapId || "" });
     if (r && r.need_ai) {
-      if (confirm("尚未配置 AI 模型通道。是否现在去配置？")) location.href = "/ai-settings";
+      if (confirm("尚未配置 AI 模型通道。是否现在去配置？")) location.href = window.v2go ? window.v2go("/ai-settings") : "/ai-settings";
       return;
     }
     // 5) 进入进度弹窗前清掉底部「正在检查 AI 配置…」提示，避免考完仍残留
@@ -320,7 +374,7 @@ document.querySelectorAll('input[name="farmFast"]').forEach((radio) => {
 });
 
 // ---- 开始：打开弹窗进入考试（纯消费者，依赖题库）----
-$("#btnStart").addEventListener("click", async () => {
+$("#btnStart")?.addEventListener("click", async () => {
   if (!bankPresent) {
     alert("未检测到本场考试的题库，请先用「📚 攒题模式」考取题库。");
     return;
@@ -341,7 +395,7 @@ $("#btnStart").addEventListener("click", async () => {
 });
 
 // ---- 攒题模式 ----
-$("#btnFarm").addEventListener("click", async () => {
+$("#btnFarm")?.addEventListener("click", async () => {
   const target = document.querySelector('input[name="farmTarget"]:checked')?.value || "80";
   const fast = document.querySelector('input[name="farmFast"]:checked')?.value || "0";
   const warn = fast === "1"
@@ -360,19 +414,19 @@ $("#btnFarm").addEventListener("click", async () => {
     startPolling();
   } catch (e) { alert(e.message); }
 });
-$("#btnFarmStop").addEventListener("click", async () => {
+$("#btnFarmStop")?.addEventListener("click", async () => {
   $("#btnFarmStop").disabled = true;
   try { await postForm("/api/exam/farm/stop"); } catch (e) { alert(e.message); }
 });
 
 // 阈值未达标决策
-$("#btnForceSubmit").addEventListener("click", async () => {
+$("#btnForceSubmit")?.addEventListener("click", async () => {
   $("#mConfirm").classList.add("hidden");
   $("#mPhase").textContent = "已确认，继续交卷…";
   try { await postForm("/api/exam/continue", { action: "submit" }); }
   catch (e) { alert(e.message); }
 });
-$("#btnCancelExam").addEventListener("click", async () => {
+$("#btnCancelExam")?.addEventListener("click", async () => {
   try {
     await postForm("/api/exam/continue", { action: "cancel" });
     finishPolling();
@@ -382,7 +436,7 @@ $("#btnCancelExam").addEventListener("click", async () => {
   } catch (e) { alert(e.message); }
 });
 // 取消并转攒题：后端保留已开考卷，随后直接启动攒题整合
-$("#btnToFarm").addEventListener("click", async () => {
+$("#btnToFarm")?.addEventListener("click", async () => {
   try {
     await postForm("/api/exam/continue", { action: "tofarm" });
     // 直接在同一弹窗内进入攒题模式（pending_paper 会被当作首场整合）
@@ -551,12 +605,12 @@ function renderFail(s) {
   modalPane("mError");
 }
 
-$("#btnCloseDone").addEventListener("click", () => {
+$("#btnCloseDone")?.addEventListener("click", () => {
   closeModal();
   $("#examUrl").value = "";
   showCard("input");
 });
-$("#btnCloseError").addEventListener("click", () => {
+$("#btnCloseError")?.addEventListener("click", () => {
   closeModal();
   showCard("input");
 });

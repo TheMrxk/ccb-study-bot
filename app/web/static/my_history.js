@@ -12,14 +12,14 @@ function postForm(url, data = {}) {
 
 // ---- 侧边栏 ----
 const sidebar = $("#sidebar"), mask = $("#sidebarMask");
-const openSb = () => { sidebar.classList.add("open"); mask.classList.add("show"); };
-const closeSb = () => { sidebar.classList.remove("open"); mask.classList.remove("show"); };
-$("#btnToggle").addEventListener("click", openSb);
-mask.addEventListener("click", closeSb);
+const openSb = () => { if (sidebar && mask) { sidebar.classList.add("open"); mask.classList.add("show"); } };
+const closeSb = () => { if (sidebar && mask) { sidebar.classList.remove("open"); mask.classList.remove("show"); } };
+$("#btnToggle")?.addEventListener("click", openSb);
+mask?.addEventListener("click", closeSb);
 document.querySelectorAll(".sb-item.parent").forEach((p) =>
   p.addEventListener("click", () =>
     p.parentElement.querySelector(".sb-submenu")?.classList.toggle("open")));
-$("#btnLogout").addEventListener("click", async () => {
+$("#btnLogout")?.addEventListener("click", async () => {
   await postForm("/api/logout");
   location.href = "/login";
 });
@@ -176,13 +176,13 @@ typeBar.addEventListener("click", (e) => {
   load(true);
 });
 
-$("#searchForm").addEventListener("submit", (e) => {
+$("#searchForm")?.addEventListener("submit", (e) => {
   e.preventDefault();
   keyword = $("#searchInput").value.trim();
   load(true);
 });
 
-$("#btnRefresh").addEventListener("click", () => load(true));
+$("#btnRefresh")?.addEventListener("click", () => load(true));
 moreBtn.addEventListener("click", () => load(false));
 
 // 学习：直接拉取并自动开刷，成功跳主页
@@ -198,7 +198,7 @@ listEl.addEventListener("click", async (e) => {
       resource_id: btn.dataset.id || "",
       kind: btn.dataset.kind || "",
     });
-    location.href = "/";
+    location.href = window.v2go ? window.v2go("/") : "/";
   } catch (err) {
     btn.disabled = false;
     btn.textContent = old;

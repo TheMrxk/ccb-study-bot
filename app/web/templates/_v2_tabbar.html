@@ -1,0 +1,9 @@
+<!-- v5.5 v2 页面公共底部玻璃 tab。变量 active_tab：home / learn / tools / mine -->
+<nav class="tabbar">
+  <lg-navbar id="nav" tone="light" aria-label="主导航">
+    <button {% if active_tab=='home' %}aria-current="page"{% else %}data-go="/"{% endif %}>首页</button>
+    <button {% if active_tab=='learn' %}aria-current="page"{% else %}data-go="/learn-board"{% endif %}>学习</button>
+    <button {% if active_tab=='tools' %}aria-current="page"{% else %}data-go="/v2/tools"{% endif %}>工具</button>
+    <button {% if active_tab=='mine' %}aria-current="page"{% else %}data-go="/v2/mine"{% endif %}>我的</button>
+  </lg-navbar>
+</nav>

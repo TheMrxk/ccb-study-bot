@@ -7,11 +7,16 @@ services/progress.py
 services/sync.py
 services/runner.py
 services/scanner.py
-# ---- 登录票据 ----
+services/basic_train.py
+services/central_train.py
+services/es_search.py
+# ---- 登录票据 / 会话安全 ----
 services/login.py
+services/session.py
 # ---- 训练营 / 考试模块（敏感性最高）----
 services/exam.py
 services/exam_bank.py
+services/bank_import.py
 services/camp.py
 services/camp_quiz.py
 services/ai_exam.py

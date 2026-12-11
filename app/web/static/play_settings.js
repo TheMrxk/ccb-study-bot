@@ -7,10 +7,10 @@ const FREE_CONCURRENCY_LIMIT = 3;
 const sidebar = $("#sidebar");
 const mask = $("#sidebarMask");
 if (sidebar && mask) {
-  const openSb = () => { sidebar.classList.add("open"); mask.classList.add("show"); };
-  const closeSb = () => { sidebar.classList.remove("open"); mask.classList.remove("show"); };
+  const openSb = () => { if (sidebar && mask) { sidebar.classList.add("open"); mask.classList.add("show"); } };
+  const closeSb = () => { if (sidebar && mask) { sidebar.classList.remove("open"); mask.classList.remove("show"); } };
   $("#btnToggle")?.addEventListener("click", openSb);
-  mask.addEventListener("click", closeSb);
+  mask?.addEventListener("click", closeSb);
 }
 $("#btnLogout")?.addEventListener("click", async () => {
   await fetch("/api/logout", { method: "POST" });

@@ -1,0 +1,10 @@
+<!-- v5.5 v2 子页面公共顶部栏：返回键 + 标题，无侧边栏。
+     依赖变量：page_title（页面标题）。返回逻辑见 home_v2.js（history.back，无历史兜底 /home-v2）。 -->
+<header class="v2-topbar">
+  <button class="v2-back" id="btnV2Back" type="button" aria-label="返回上一页">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
+         stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+  </button>
+  <h1 class="v2-title">{{ page_title }}</h1>
+  <span class="v2-topbar-placeholder"></span>
+</header>

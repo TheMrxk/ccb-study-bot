@@ -17,14 +17,14 @@ function esc(s) {
 
 // ---- 侧边栏 ----
 const sidebar = $("#sidebar"), mask = $("#sidebarMask");
-const openSb = () => { sidebar.classList.add("open"); mask.classList.add("show"); };
-const closeSb = () => { sidebar.classList.remove("open"); mask.classList.remove("show"); };
-$("#btnToggle").addEventListener("click", openSb);
-mask.addEventListener("click", closeSb);
+const openSb = () => { if (sidebar && mask) { sidebar.classList.add("open"); mask.classList.add("show"); } };
+const closeSb = () => { if (sidebar && mask) { sidebar.classList.remove("open"); mask.classList.remove("show"); } };
+$("#btnToggle")?.addEventListener("click", openSb);
+mask?.addEventListener("click", closeSb);
 document.querySelectorAll(".sb-item.parent").forEach((p) =>
   p.addEventListener("click", () =>
     p.parentElement.querySelector(".sb-submenu")?.classList.toggle("open")));
-$("#btnLogout").addEventListener("click", async () => {
+$("#btnLogout")?.addEventListener("click", async () => {
   await postForm("/api/logout");
   location.href = "/login";
 });
@@ -279,7 +279,7 @@ setInterval(async () => {
   } catch (_) {}
 }, 8000);
 
-$("#btnLearnAll").addEventListener("click", async () => {
+$("#btnLearnAll")?.addEventListener("click", async () => {
   const btn = $("#btnLearnAll");
   if (!confirm(`将自动刷完本营全部 ${TREE.stats.videos} 个视频（约 ${TREE.stats.video_hours} 学时），考试不处理。继续？`)) return;
   btn.disabled = true;
@@ -293,7 +293,7 @@ $("#btnLearnAll").addEventListener("click", async () => {
     msg.textContent = `已加入并开刷 ${n} 个视频${f ? `，${f} 个失败` : ""}，跳转主页查看进度`;
     msg.className = f ? "msg err" : "msg ok";
     btn.textContent = `✓ 已启动 ${n} 个`;
-    setTimeout(() => location.href = "/", 1200);
+    setTimeout(() => location.href = window.v2go ? window.v2go("/") : "/", 1200);
   } catch (err) {
     msg.textContent = "失败：" + err.message;
     msg.className = "msg err";
@@ -326,7 +326,7 @@ function renderDoAllResult(j) {
     `<p class="qv-tip">课程包「已完成」= 已点完成学习、建行进度提交成功。刚提交的作业/考试建行结算有几秒延迟，页面会自动补刷；若仍标「待手动」可稍后回本页再点一次一键完成收尾。</p>`;
 }
 
-$("#btnDoAll").addEventListener("click", async () => {
+$("#btnDoAll")?.addEventListener("click", async () => {
   const btn = $("#btnDoAll");
   const nv = TREE.stats.videos || 0, ne = TREE.stats.exams || 0, np = (TREE.pages || []).length;
   const useAi = $("#cpUseAi") && $("#cpUseAi").checked && !$("#cpUseAi").disabled;
@@ -447,7 +447,7 @@ treeEl.addEventListener("click", async (ev) => {
     if (!st || !st.enabled) {
       if (confirm((st && st.error ? st.error + "\n\n" : "尚未配置 AI 模型通道。\n") +
                   "是否现在去「AI 设置」配置或测试模型？"))
-        location.href = "/ai-settings";
+        location.href = window.v2go ? window.v2go("/ai-settings") : "/ai-settings";
       return;
     }
     // 2) 风险确认
@@ -473,7 +473,7 @@ treeEl.addEventListener("click", async (ev) => {
         await load();
       } else if (j.need_ai) {
         aiBtn.disabled = false; aiBtn.textContent = old;
-        if (confirm("尚未配置 AI 模型通道。是否现在去配置？")) location.href = "/ai-settings";
+        if (confirm("尚未配置 AI 模型通道。是否现在去配置？")) location.href = window.v2go ? window.v2go("/ai-settings") : "/ai-settings";
       } else {
         aiBtn.disabled = false; aiBtn.textContent = old;
         const map = {

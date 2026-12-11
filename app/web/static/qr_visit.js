@@ -64,7 +64,8 @@
   }
 
   // ---------- 图片本地解码 ----------
-  function decodeFile(file) {
+  async function decodeFile(file) {
+    if (window.ensureJsQR) await window.ensureJsQR();   // v5.6.7 按需加载 jsQR
     return new Promise((resolve) => {
       const img = new Image();
       const url = URL.createObjectURL(file);

@@ -7,9 +7,12 @@
 | `ccb_api` | 平台业务接口封装（含实操作业/训练营等） |
 | `progress` | 学习进度心跳与点位算法 |
 | `sync` / `scanner` | 课程/专题班拉取、扫描与落库 |
+| `basic_train` / `central_train` | 基本/集中培训学时缺口计算与一键补齐调度 |
+| `es_search` | 全站课程/微课/专题班检索封装 |
 | `runner` | 会话生命周期、调度与并发、断点续刷 |
 | `login` | 中心化登录（向控制中心换取建行票据 + 会员令牌，本地无登录器） |
-| `exam` / `exam_bank` | 在线考试与共享题库 |
+| `session` | 请求级签名会话 Cookie、contextvars 身份隔离与登录限频 |
+| `exam` / `exam_bank` / `bank_import` | 在线考试、共享题库与已考成绩导入 |
 | `camp` / `camp_quiz` / `ai_exam` | 训练营树解析、考试差分枚举、AI 整卷作答 |
 | `qr_client` / `qr_history` | 二维码浏览量与流水 |
 | `license_client` | 发布版授权闸门客户端（公开镜像向中心化 License Server 校验账号授权；私有部署不配环境变量则恒放行） |

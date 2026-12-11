@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>集中培训 · 建行学习</title>
+<link rel="stylesheet" href="/static/style.css?v=20261211s">
+<link rel="stylesheet" href="/static/home_v2.css?v=20261211s">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#4a7bff">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js"));}</script>
+</head>
+<body>
+<div class="phone" id="mainArea">
+  {% set page_title = "集中培训" %}
+  {% include "_v2_topbar.html" %}
+  <div class="v2-body">
+<!-- A. 学时仪表盘 -->
+    <section class="bt-dash" id="btDash">
+      <div class="bt-dash-head">
+        <span class="bt-dash-title">今年集中培训任务</span>
+        <span class="bt-dash-range" id="ctRange">本年度</span>
+      </div>
+      <div class="bt-dash-nums">
+        <div class="bt-num">
+          <span class="bt-num-big" id="ctActual">—</span>
+          <span class="bt-num-label">已完成（学时）</span>
+        </div>
+        <div class="bt-num-sep">/</div>
+        <div class="bt-num">
+          <span class="bt-num-big bt-num-standard" id="ctTarget">—</span>
+          <span class="bt-num-label">应完成（学时）</span>
+        </div>
+        <div class="bt-num bt-num-gap">
+          <span class="bt-num-big bt-gap-val" id="ctGap">—</span>
+          <span class="bt-num-label">还差（学时）</span>
+        </div>
+      </div>
+      <div class="bt-prog">
+        <div class="bt-prog-bar"><i id="ctProgInner" style="width:0%"></i></div>
+        <span class="bt-prog-txt" id="ctProgTxt">0%</span>
+      </div>
+      <p class="bt-dash-note">学时取自官网年度集中培训口径；一键刷满会自动选够专题班并多安排约 0.5 学时冗余，确保刷完达标</p>
+      <div class="bt-dash-actions">
+        <button class="btn primary" id="btnFillGap" type="button">⚡ 一键刷满</button>
+      </div>
+    </section>
+
+    <!-- B. 集中培训资源库（计入年度集中培训账的来源） -->
+    <div class="bt-section-head">
+      <h2 class="bt-section-title">集中培训资源库</h2>
+      <span class="bt-section-sub">此库专题班计入今年集中培训学时</span>
+    </div>
+
+    <div class="bt-toolbar">
+      <span class="bt-pool-info" id="btPoolInfo"></span>
+      <div class="bt-toolbar-btns">
+        <button id="btnShuffle" class="btn small" type="button">🔄 换一换</button>
+        <button id="btnReset" class="btn small ghost" type="button">重置列表</button>
+      </div>
+    </div>
+
+    <p id="btMsg" class="msg"></p>
+    <div id="btGrid" class="cover-grid"></div>
+  </div>
+</div>
+
+<!-- 一键刷满确认弹窗 -->
+<div class="modal-mask" id="fillModal">
+  <div class="modal-box">
+    <div class="modal-title">一键刷满集中培训</div>
+    <div class="modal-body">
+      <p id="fillModalText">正在读取缺口…</p>
+      <p class="bt-tip">系统将自动「换一换」累积候选专题班，按学时从短到长报名并开刷，
+      累计学时达到缺口（含 0.5 学时冗余）即止。报名为串行执行以降低风控；平台学时到账可能有分钟级延迟，
+      完成后可回此页面查看最新进度。</p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn ghost" id="fillCancel" type="button">取消</button>
+      <button class="btn primary" id="fillConfirm" type="button">开始刷满</button>
+    </div>
+  </div>
+</div>
+
+<!-- 刷满进度弹窗 -->
+<div class="modal-mask" id="fillProgressModal">
+  <div class="modal-box">
+    <div class="modal-title">刷满任务进行中</div>
+    <div class="modal-body">
+      <p id="fillStage">初始化…</p>
+      <p class="bt-pool-info" id="fillDetail"></p>
+      <div class="bt-prog"><div class="bt-prog-bar">
+        <i id="fillProgInner" style="width:0%"></i>
+      </div><span class="bt-prog-txt" id="fillProgTxt">0%</span></div>
+      <div id="fillResult" class="bt-fill-result"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn primary hidden" id="fillDoneBtn" type="button">完成</button>
+    </div>
+  </div>
+</div>
+{% set active_tab = "home" %}
+{% include "_v2_tabbar.html" %}
+<script type="module" src="/static/vendor/components.js?v=20261211s"></script>
+<script type="module" src="/static/home_v2.js?v=20261211s"></script>
+<script src="/static/central_train.js?v=20261211s"></script>
+</body>
+</html>

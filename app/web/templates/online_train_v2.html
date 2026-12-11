@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>网络自学 · 建行学习</title>
+<link rel="stylesheet" href="/static/style.css?v=20261211s">
+<link rel="stylesheet" href="/static/home_v2.css?v=20261211s">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#4a7bff">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js"));}</script>
+</head>
+<body>
+<div class="phone" id="mainArea">
+  {% set page_title = "网络自学" %}
+  {% include "_v2_topbar.html" %}
+  <div class="v2-body">
+<!-- A. 学时仪表盘 -->
+    <section class="bt-dash" id="btDash">
+      <div class="bt-dash-head">
+        <span class="bt-dash-title">今年网络自学任务</span>
+        <span class="bt-dash-range" id="otRange">本年度</span>
+      </div>
+      <div class="bt-dash-nums">
+        <div class="bt-num">
+          <span class="bt-num-big" id="otActual">—</span>
+          <span class="bt-num-label">已完成（学时）</span>
+        </div>
+        <div class="bt-num-sep">/</div>
+        <div class="bt-num">
+          <span class="bt-num-big bt-num-standard" id="otTarget">—</span>
+          <span class="bt-num-label">应完成（学时）</span>
+        </div>
+        <div class="bt-num bt-num-gap">
+          <span class="bt-num-big bt-gap-val" id="otGap">—</span>
+          <span class="bt-num-label">还差（学时）</span>
+        </div>
+      </div>
+      <div class="bt-prog">
+        <div class="bt-prog-bar"><i id="otProgInner" style="width:0%"></i></div>
+        <span class="bt-prog-txt" id="otProgTxt">0%</span>
+      </div>
+      <p class="bt-dash-note">学时取自官网网络自学口径；一键极速刷满只刷微课、按学时从短到长全并发，自动凑够年度目标</p>
+      <div class="bt-dash-actions">
+        <button class="btn primary" id="btnFillGap" type="button">⚡ 一键极速刷满</button>
+      </div>
+    </section>
+
+    <!-- B. 微课资源库（分页广场，加载更多） -->
+    <div class="bt-section-head">
+      <h2 class="bt-section-title">微课广场</h2>
+      <span class="bt-section-sub">只刷最短微课，极速凑满网络自学学时</span>
+    </div>
+
+    <div class="bt-toolbar">
+      <span class="bt-pool-info" id="btPoolInfo"></span>
+      <div class="bt-toolbar-btns">
+        <button id="btnReload" class="btn small" type="button">🔄 刷新</button>
+      </div>
+    </div>
+
+    <p id="btMsg" class="msg"></p>
+    <div id="btGrid" class="cover-grid"></div>
+    <div class="load-more">
+      <button id="btnMore" class="btn small ghost" type="button">加载更多</button>
+    </div>
+  </div>
+</div>
+
+<!-- 极速刷满确认弹窗 -->
+<div class="modal-mask" id="fillModal">
+  <div class="modal-box">
+    <div class="modal-title">一键极速刷满网络自学</div>
+    <div class="modal-body">
+      <p id="fillModalText">正在读取缺口…</p>
+      <p class="bt-tip">系统自动扫描未学微课，按学时从短到长优选、全并发刷够年度目标（保守值 51 学时）。
+      微课短小，全并发速度最快；平台学时到账可能有分钟级延迟，完成后可回此页面查看最新进度。</p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn ghost" id="fillCancel" type="button">取消</button>
+      <button class="btn primary" id="fillConfirm" type="button">开始刷满</button>
+    </div>
+  </div>
+</div>
+
+<!-- 刷满进度弹窗（极速接口为同步返回，用倒计时锁定等待） -->
+<div class="modal-mask" id="fillProgressModal">
+  <div class="modal-box">
+    <div class="modal-title">极速刷满进行中</div>
+    <div class="modal-body">
+      <p id="fillStage">正在选课并开刷，请勿退出页面…</p>
+      <p class="bt-pool-info" id="fillDetail"></p>
+      <div id="fillResult" class="bt-fill-result"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn primary hidden" id="fillDoneBtn" type="button">完成</button>
+    </div>
+  </div>
+</div>
+{% set active_tab = "home" %}
+{% include "_v2_tabbar.html" %}
+<script type="module" src="/static/vendor/components.js?v=20261211s"></script>
+<script type="module" src="/static/home_v2.js?v=20261211s"></script>
+<script src="/static/online_train.js?v=20261211s"></script>
+</body>
+</html>

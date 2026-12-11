@@ -1,7 +1,9 @@
 """FastAPI 入口：API 路由 + Web 页面。
 
 身份：建行用户名即唯一身份；不设面板账号。
-当前登录建行账号保存在 runner.current_ccb，课程/视频按 owner_ccb 隔离。
+v5.7 起当前登录身份改为请求级会话（签名 Cookie + contextvars，
+见 services/session.py），不再用进程全局 get_current_ccb()，杜绝多请求串号。
+课程/视频按 owner_ccb 隔离。
 """
 from __future__ import annotations
 
@@ -13,6 +15,8 @@ import logging
 import random
 import re
 import time
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel
 from contextlib import asynccontextmanager
@@ -33,6 +37,19 @@ from services.sync import sync_course, sync_workshop
 from services import qr_client, qr_history
 from services import license_client
 from services import camp as camp_svc
+from services import session as session_svc
+from services.session import (
+    COOKIE_NAME as SESSION_COOKIE,
+    get_current_ccb,
+    set_current_ccb,
+    reset_current_ccb,
+    make_session_cookie,
+    parse_session_cookie,
+    login_rate_limited,
+    record_login_failure,
+    record_login_success,
+    client_ip,
+)
 
 # ---- AI 接入层（vendored aikit）----
 # 配置落 /data/aikit.json（持久化卷，密钥 0600）；只做配置与连接测试，暂不接业务。
@@ -71,9 +88,9 @@ async def lifespan(app: FastAPI):
     from config import get_settings as _get_settings
     license_client.init_from_settings(_get_settings())
     await init_db()
-    ccb_user = await runner.load_cached_account()
-    if ccb_user:
-        runner.current_ccb = ccb_user
+    # v5.7：身份改由每请求的签名 Cookie 决定（contextvars），启动不再设置全局身份。
+    # 仍调 load_cached_account 仅用于触发断点续刷的账户可用性判断。
+    await runner.load_cached_account()
     # 断点续刷：重建容器/重启后自动把刷到一半的 running 视频续上
     try:
         await runner.resume_interrupted()
@@ -83,6 +100,17 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="CCB Course Bot", lifespan=lifespan)
+
+from services.login import LoginError  # noqa: E402
+
+
+@app.exception_handler(LoginError)
+async def login_error_handler(request: Request, exc: LoginError):
+    """未登录/会话失效统一返回 401 JSON，前端据此跳登录页，不再裸 500。"""
+    return JSONResponse(
+        {"ok": False, "error": str(exc) or "未登录", "code": "not_authenticated"},
+        status_code=401,
+    )
 templates = Jinja2Templates(directory=str(WEB_DIR / "templates"))
 app.mount("/static", StaticFiles(directory=str(WEB_DIR / "static")), name="static")
 
@@ -105,13 +133,29 @@ async def root_sw():
 
 
 @app.middleware("http")
+async def session_context(request: Request, call_next):
+    """v5.7：每个请求从签名 Cookie 解析身份，写入 contextvars，请求结束复位。
+
+    contextvars 在本请求的 await 链路内隔离；后台 create_task 会在创建点
+    复制当前上下文，身份随任务带走，不依赖任何进程全局变量。
+    """
+    ccb = parse_session_cookie(request.cookies.get(SESSION_COOKIE))
+    token = set_current_ccb(ccb)
+    try:
+        return await call_next(request)
+    finally:
+        reset_current_ccb(token)
+
+
+@app.middleware("http")
 async def no_html_cache(request: Request, call_next):
     # v5.0 会员闸门：启用模式下对动作类 POST 做 member_token 三道校验
     # （验签→验 exp→完整路径查 features）；私有/自部署未配中心则恒放行。
     # 只读 GET、登录/登出/公告不拦；非会员可浏览/加课/单节刷课，会员功能 403 三态。
+    # v5.7：身份取自请求级 contextvars（不再用进程全局 current_ccb）。
     if license_client.license_enabled() and request.method == "POST" \
             and _is_action_request(request.url.path):
-        ccb = runner.current_ccb
+        ccb = get_current_ccb()
         try:
             await asyncio.to_thread(
                 license_client.guard, ccb, request.url.path, APP_VERSION)
@@ -148,7 +192,7 @@ def _video_dict(v: Video) -> dict:
 
 
 def _require_login() -> str:
-    ccb = runner.current_ccb
+    ccb = get_current_ccb()
     if not ccb:
         from services import login as login_svc
         raise login_svc.LoginError("未登录建行")
@@ -157,7 +201,7 @@ def _require_login() -> str:
 
 def _require_ai_login(request: Request) -> JSONResponse | None:
     """AI 设置 JSON 接口的登录校验：未登录直接 401 JSON（前端好识别）。"""
-    if not runner.current_ccb:
+    if not get_current_ccb():
         return JSONResponse({"ok": False, "error": "未登录"}, status_code=401)
     return None
 
@@ -172,7 +216,7 @@ def extract_course_id(text: str) -> str:
 
 @app.get("/login", response_class=HTMLResponse)
 async def login_page(request: Request):
-    if runner.current_ccb and await runner.is_user_logged_in(runner.current_ccb):
+    if get_current_ccb() and await runner.is_user_logged_in(get_current_ccb()):
         return HTMLResponse('<script>location.href="/";</script>')
     return templates.TemplateResponse(
         "login.html", {"request": request, "error": ""}
@@ -180,28 +224,46 @@ async def login_page(request: Request):
 
 
 @app.post("/api/login")
-async def api_login(username: str = Form(""), password: str = Form("")):
+async def api_login(request: Request, username: str = Form(""), password: str = Form("")):
+    ip = client_ip(request)
+    if login_rate_limited(ip):
+        return JSONResponse(
+            {"ok": False, "error": "失败次数过多，请 1 分钟后再试"},
+            status_code=429)
     try:
         data = await runner.login(username.strip(), password)
-        runner.current_ccb = data.get("username") or username.strip()
+        ccb = data.get("username") or username.strip()
     except Exception as exc:  # noqa: BLE001
-        logger.warning("login failed: %s", exc)
+        record_login_failure(ip)
+        logger.warning("login failed from %s: %s", ip, exc)
         return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
-    return {"ok": True, "username": runner.current_ccb}
+    record_login_success(ip)
+    # v5.7：下发签名会话 Cookie（HttpOnly + SameSite=Lax，天然挡跨站 POST）
+    resp = JSONResponse({"ok": True, "username": ccb})
+    resp.set_cookie(
+        SESSION_COOKIE,
+        make_session_cookie(ccb),
+        max_age=7 * 24 * 3600,
+        httponly=True,
+        samesite="lax",
+        path="/",
+    )
+    return resp
 
 
 @app.post("/api/logout")
 async def api_logout():
-    ccb = runner.current_ccb
+    ccb = get_current_ccb()
     if ccb:
         await runner.logout(ccb)
-    runner.current_ccb = ""
-    return {"ok": True}
+    resp = JSONResponse({"ok": True})
+    resp.delete_cookie(SESSION_COOKIE, path="/")
+    return resp
 
 
 @app.get("/api/status")
 async def api_status():
-    ccb = runner.current_ccb
+    ccb = get_current_ccb()
     logged = bool(ccb and await runner.is_user_logged_in(ccb))
     cn_name = ""
     if ccb:
@@ -300,7 +362,7 @@ async def set_concurrency(value: int = Form(...)):
         )
     # v5.0：非会员并发上限 3（服务端强制，前端绕不过）；会员/私有模式不限
     if license_client.license_enabled() and (value == 0 or value > 3):
-        ccb = runner.current_ccb
+        ccb = get_current_ccb()
         if ccb:
             try:
                 payload = license_client.get_payload(ccb, APP_VERSION)
@@ -328,29 +390,29 @@ async def set_speed(value: float = Form(...)):
 
 @app.get("/workshops", response_class=HTMLResponse)
 async def workshops_page(request: Request):
-    if not (runner.current_ccb and
-            await runner.is_user_logged_in(runner.current_ccb)):
+    if not (get_current_ccb() and
+            await runner.is_user_logged_in(get_current_ccb())):
         return templates.TemplateResponse(
             "login.html", {"request": request, "error": ""}
         )
     return templates.TemplateResponse(
         "workshops.html",
         {"request": request,
-         "cn_name": await runner.get_cn_name(runner.current_ccb)}
+         "cn_name": await runner.get_cn_name(get_current_ccb())}
     )
 
 
 @app.get("/redeem", response_class=HTMLResponse)
 async def redeem_page(request: Request):
-    if not (runner.current_ccb and
-            await runner.is_user_logged_in(runner.current_ccb)):
+    if not (get_current_ccb() and
+            await runner.is_user_logged_in(get_current_ccb())):
         return templates.TemplateResponse(
             "login.html", {"request": request, "error": ""}
         )
     return templates.TemplateResponse(
         "redeem.html",
         {"request": request,
-         "cn_name": await runner.get_cn_name(runner.current_ccb)}
+         "cn_name": await runner.get_cn_name(get_current_ccb())}
     )
 
 
@@ -364,8 +426,8 @@ LEARN_PAGES = {
 
 @app.get("/learn/{kind}", response_class=HTMLResponse)
 async def learn_page(kind: str, request: Request):
-    if not (runner.current_ccb and
-            await runner.is_user_logged_in(runner.current_ccb)):
+    if not (get_current_ccb() and
+            await runner.is_user_logged_in(get_current_ccb())):
         return templates.TemplateResponse(
             "login.html", {"request": request, "error": ""}
         )
@@ -375,7 +437,7 @@ async def learn_page(kind: str, request: Request):
     return templates.TemplateResponse(
         "learn.html",
         {"request": request,
-         "cn_name": await runner.get_cn_name(runner.current_ccb),
+         "cn_name": await runner.get_cn_name(get_current_ccb()),
          "kind": kind,
          "page_name": meta["name"], "hint": meta["hint"]},
     )
@@ -390,8 +452,8 @@ SQUARE_PAGES = {
 
 @app.get("/square/{kind}", response_class=HTMLResponse)
 async def square_page(kind: str, request: Request):
-    if not (runner.current_ccb and
-            await runner.is_user_logged_in(runner.current_ccb)):
+    if not (get_current_ccb() and
+            await runner.is_user_logged_in(get_current_ccb())):
         return templates.TemplateResponse(
             "login.html", {"request": request, "error": ""}
         )
@@ -401,17 +463,62 @@ async def square_page(kind: str, request: Request):
     return templates.TemplateResponse(
         "square.html",
         {"request": request,
-         "cn_name": await runner.get_cn_name(runner.current_ccb),
+         "cn_name": await runner.get_cn_name(get_current_ccb()),
          "kind": kind, "page_name": page_name},
     )
+
+
+# ==================== 全站搜索（课程/微课/专题班，复用 esSearch） ====================
+
+SEARCH_KINDS = {"course": "课程", "wk": "微课", "workshop": "专题班"}
+
+
+@app.get("/search", response_class=HTMLResponse)
+async def search_page(request: Request):
+    if not (get_current_ccb() and
+            await runner.is_user_logged_in(get_current_ccb())):
+        return templates.TemplateResponse(
+            "login.html", {"request": request, "error": ""}
+        )
+    return templates.TemplateResponse(
+        "search.html",
+        {"request": request,
+         "cn_name": await runner.get_cn_name(get_current_ccb()),
+         "kinds": SEARCH_KINDS},
+    )
+
+
+@app.get("/api/search")
+async def api_search(request: Request, q: str = "", kind: str = "course",
+                     page: int = 1, page_size: int = 20):
+    """全站搜索代理：建行 esSearch 同源 token，本接口只做转发与字段规整。"""
+    ccb = _require_login()
+    q = (q or "").strip()
+    if not q:
+        return {"ok": True, "kind": kind, "total": 0, "items": [],
+                "page": page, "keyword": ""}
+    if kind not in SEARCH_KINDS:
+        return JSONResponse({"ok": False, "error": "未知搜索分类"}, status_code=400)
+    from services import es_search as es_svc
+    from services.ccb_api import ApiError
+    client = await runner.client_for_user(ccb)
+    try:
+        return await es_svc.es_search(client, q, kind, page, page_size)
+    except ApiError as exc:
+        return JSONResponse(
+            {"ok": False, "error": str(exc)},
+            status_code=exc.status_code if exc.status_code in (400, 401) else 502)
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("es search failed")
+        return JSONResponse({"ok": False, "error": f"搜索失败：{exc}"}, status_code=502)
 
 
 # ==================== 一键抓取（Bookmarklet 回跳自动学习） ====================
 
 @app.get("/capture", response_class=HTMLResponse)
 async def capture(request: Request, url: str = "", text: str = "", title: str = ""):
-    if not (runner.current_ccb and
-            await runner.is_user_logged_in(runner.current_ccb)):
+    if not (get_current_ccb() and
+            await runner.is_user_logged_in(get_current_ccb())):
         return templates.TemplateResponse(
             "login.html", {"request": request, "error": ""}
         )
@@ -426,15 +533,15 @@ async def capture(request: Request, url: str = "", text: str = "", title: str = 
     return templates.TemplateResponse(
         "capture.html",
         {"request": request, "url": target,
-         "cn_name": await runner.get_cn_name(runner.current_ccb)},
+         "cn_name": await runner.get_cn_name(get_current_ccb())},
     )
 
 
 # ==================== 二维码浏览量 ====================
 
 async def _require_login_page(request: Request):
-    if not (runner.current_ccb and
-            await runner.is_user_logged_in(runner.current_ccb)):
+    if not (get_current_ccb() and
+            await runner.is_user_logged_in(get_current_ccb())):
         return templates.TemplateResponse(
             "login.html", {"request": request, "error": ""}
         )
@@ -719,7 +826,7 @@ async def api_qr_start(request: Request):
     if res.get("error"):
         return JSONResponse({"error": res["error"]}, status_code=409)
     # v4.5：按码各落一行 running 流水（owner_ccb 隔离）；终态由 reconcile 回填
-    ccb = runner.current_ccb or ""
+    ccb = get_current_ccb() or ""
     await qr_history.record_start(
         ccb, res.get("job_id", ""), count, res.get("resolved") or []
     )
@@ -752,15 +859,15 @@ async def api_qr_current():
 @app.get("/api/qr/history")
 async def api_qr_history(request: Request):
     """当前登录账号的刷码流水，按码一行，新→旧。先兜底回填再返回。"""
-    if not (runner.current_ccb and
-            await runner.is_user_logged_in(runner.current_ccb)):
+    if not (get_current_ccb() and
+            await runner.is_user_logged_in(get_current_ccb())):
         return JSONResponse({"error": "未登录"}, status_code=401)
     try:
         limit = int(request.query_params.get("limit", 20))
     except (TypeError, ValueError):
         limit = 20
     await qr_history.reconcile_running()
-    items = await qr_history.list_recent(runner.current_ccb, limit)
+    items = await qr_history.list_recent(get_current_ccb(), limit)
     return {"items": items}
 
 
@@ -832,12 +939,337 @@ async def api_capture(request: Request):
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
     finally:
         await client.aclose()
+    _invalidate_home_payload(ccb)
     return {"ok": True, **result}
 
 
 # 专题班广场短缓存：逐班查进度易触发建行 429，60s 内切走切回直接复用。
 _ws_cache: dict[tuple, tuple] = {}
 WS_CACHE_TTL = 60
+
+
+# ==================== 基本培训（240 学时，v5.3.0） ====================
+# 口径（开哥真机确认）：只有「党的创新理论教育和党性教育资源库」的课程计入
+# 240 学时基本培训，即 getTrainList type=9 专题班。集中库(6)/岗位库(1) 走的是
+# 年度集中培训账，不计入基本培训，本模块不呈现。
+BASIC_TRAIN_TYPE = 9
+_BT_LIST_CACHE: dict[tuple, tuple] = {}
+BT_LIST_TTL = 60
+
+
+@app.get("/basic-train", response_class=HTMLResponse)
+async def basic_train_page(request: Request):
+    if not (get_current_ccb() and
+            await runner.is_user_logged_in(get_current_ccb())):
+        return templates.TemplateResponse(
+            "login.html", {"request": request, "error": ""})
+    return templates.TemplateResponse(
+        "basic_train.html",
+        {"request": request,
+         "cn_name": await runner.get_cn_name(get_current_ccb())},
+    )
+
+
+# v5.5 基本培训 v2 子页面：返回键外壳 + 玻璃 tab，无侧边栏（数据接口与旧页完全共用）
+@app.get("/v2/basic-train", response_class=HTMLResponse)
+async def basic_train_v2_page(request: Request):
+    if not (get_current_ccb() and
+            await runner.is_user_logged_in(get_current_ccb())):
+        return templates.TemplateResponse(
+            "login.html", {"request": request, "error": ""})
+    return templates.TemplateResponse(
+        "basic_train_v2.html",
+        {"request": request,
+         "cn_name": await runner.get_cn_name(get_current_ccb())},
+    )
+
+
+@app.get("/api/basic-train/hours")
+async def basic_train_hours():
+    """240 学时任务权威口径（PersonCenter）。失败降级空数据不阻断页面。"""
+    ccb = _require_login()
+    client = await runner.client_for_user(ccb)
+    try:
+        d = await client.fetch_basic_train_hours()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("basic-train 学时读取失败：%s", exc)
+        return {"ok": False, "error": str(exc)[:200], "data": None}
+    finally:
+        await client.aclose()
+
+    # 折算（见 ccb_api.compute_basic_train_hours）：已完成=总学时×完成率，
+    # 普通四舍五入；+1 兜底只在补齐选课时用，本接口仍按官网真实标准给缺口。
+    from services.ccb_api import compute_basic_train_hours
+    calc = compute_basic_train_hours(
+        d.get("standardStudyScore"), d.get("actualStudyScoreRate"))
+    return {"ok": True, "data": {
+        "standard": calc["standard"],
+        "actual": calc["actual"],
+        "gap": calc["gap"],
+        "rate_pct": calc["rate_pct"],
+        "complete": calc["complete"],
+        "date_value": d.get("dateValue") or d.get("dateRange") or "",
+        "is_show": d.get("isShow"),
+        "raw_name": d.get("cnName") or "",
+    }}
+
+
+@app.get("/api/basic-train/list")
+async def basic_train_list(flag: int = 2):
+    """党性教育资源库专题班列表（type 固定 9，唯一计入基本培训的来源）。
+
+    flag=2 稳定推荐榜（60s 缓存）；flag=1 换一换（不缓存，每次随机新批）。
+    服务端固定 20 条无分页，去重由前端跨轮换一换累积。
+    """
+    ccb = _require_login()
+    flag = 1 if int(flag) == 1 else 2
+    type_ = BASIC_TRAIN_TYPE
+
+    cache_key = (ccb, type_, flag)
+    if flag == 2:
+        hit = _BT_LIST_CACHE.get(cache_key)
+        if hit and hit[0] > time.time():
+            return {"ok": True, "items": [dict(x) for x in hit[1]],
+                    "cached": True, "flag": flag}
+
+    client = await runner.client_for_user(ccb)
+    try:
+        rows = await client.fetch_train_list(type_, flag)
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("basic-train 列表拉取失败")
+        return JSONResponse({"ok": False, "error": str(exc)[:200]},
+                            status_code=502)
+    finally:
+        await client.aclose()
+
+    local_map = await _local_workshop_map(ccb)
+    items = []
+    for r in rows:
+        wid = str(r.get("knowledgeId") or "")
+        # 只呈现专题班（moduleType=6）；训练营二期
+        if r.get("moduleType") not in (6, "6"):
+            continue
+        items.append({
+            "id": wid,
+            "title": str(r.get("title") or ""),
+            "hours": r.get("knowledgeHours"),
+            "study_num": r.get("studyNum"),
+            "cover": r.get("photoUrl") or "",
+            "pc_url": r.get("pcUrl") or "",
+            "module_type": r.get("moduleType"),
+            "local_state": local_map.get(wid, ""),
+        })
+
+    if flag == 2:
+        _BT_LIST_CACHE[cache_key] = (time.time() + BT_LIST_TTL,
+                                     [dict(x) for x in items])
+    return {"ok": True, "items": items, "cached": False, "flag": flag}
+
+
+@app.post("/api/basic-train/fill-gap")
+async def basic_train_fill_gap():
+    """一键补齐 240 学时缺口（后台任务，秒回 job_id，前端轮询）。会员功能。"""
+    import uuid as _uuid
+    from services import basic_train as bt_svc
+    ccb = _require_login()
+    existing = bt_svc.find_running(ccb)
+    if existing:
+        return {"ok": True, "job_id": existing["job_id"], "reuse": True}
+    job_id = str(_uuid.uuid4())
+    bt_svc.create_job(job_id, ccb)
+    asyncio.create_task(bt_svc.run_fill_gap(job_id, ccb, runner))
+    return {"ok": True, "job_id": job_id}
+
+
+@app.get("/api/basic-train/fill-gap/{job_id}/status")
+async def basic_train_fill_gap_status(job_id: str):
+    from services import basic_train as bt_svc
+    ccb = _require_login()
+    job = bt_svc.get_job(job_id)
+    if not job or job.get("owner") != ccb:
+        return JSONResponse({"ok": False, "error": "任务不存在"}, status_code=404)
+    return {"ok": True, **job}
+
+
+# ==================== 集中培训（年度学时，v5.4.0） ====================
+# 口径：getTrainList type=6 集中培训资源库专题班计入年度集中培训账
+# （首页卡 yearTrDrtn/foucusUpToHours）；缺口直读、无需折算。
+CENTRAL_TRAIN_TYPE = 6
+_CT_LIST_CACHE: dict[tuple, tuple] = {}
+CT_LIST_TTL = 60
+
+
+@app.get("/central-train", response_class=HTMLResponse)
+async def central_train_page(request: Request):
+    if not (get_current_ccb() and
+            await runner.is_user_logged_in(get_current_ccb())):
+        return templates.TemplateResponse(
+            "login.html", {"request": request, "error": ""})
+    return templates.TemplateResponse(
+        "central_train.html",
+        {"request": request,
+         "cn_name": await runner.get_cn_name(get_current_ccb())},
+    )
+
+
+@app.get("/api/central-train/hours")
+async def central_train_hours():
+    """年度集中培训学时（HomeV2 直读字段，失败降级空数据不阻断页面）。"""
+    ccb = _require_login()
+    client = await runner.client_for_user(ccb)
+    try:
+        h = await client.fetch_study_hours_home()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("central-train 学时读取失败：%s", exc)
+        return {"ok": False, "error": str(exc)[:200], "data": None}
+    finally:
+        await client.aclose()
+
+    def _f(v) -> float:
+        try:
+            return float(v or 0)
+        except (TypeError, ValueError):
+            return 0.0
+
+    target = _f(h.get("foucusUpToHours"))
+    actual = _f(h.get("yearTrDrtn"))
+    gap = round(max(0.0, target - actual), 2)
+    pct = round(actual / target * 100, 2) if target else 0.0
+    return {"ok": True, "data": {
+        "target": round(target, 2),
+        "actual": round(actual, 2),
+        "gap": gap,
+        "pct": min(100.0, pct),
+        "complete": gap <= 0,
+        "raw_name": h.get("cnName") or "",
+    }}
+
+
+@app.get("/api/central-train/list")
+async def central_train_list(flag: int = 2):
+    """集中培训资源库专题班列表（type 固定 6）。
+
+    flag=2 稳定推荐榜（60s 缓存）；flag=1 换一换（不缓存，每次随机新批）。
+    服务端固定 20 条无分页，去重由前端跨轮换一换累积。
+    """
+    ccb = _require_login()
+    flag = 1 if int(flag) == 1 else 2
+
+    cache_key = (ccb, CENTRAL_TRAIN_TYPE, flag)
+    if flag == 2:
+        hit = _CT_LIST_CACHE.get(cache_key)
+        if hit and hit[0] > time.time():
+            return {"ok": True, "items": [dict(x) for x in hit[1]],
+                    "cached": True, "flag": flag}
+
+    client = await runner.client_for_user(ccb)
+    try:
+        rows = await client.fetch_train_list(CENTRAL_TRAIN_TYPE, flag)
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("central-train 列表拉取失败")
+        return JSONResponse({"ok": False, "error": str(exc)[:200]},
+                            status_code=502)
+    finally:
+        await client.aclose()
+
+    local_map = await _local_workshop_map(ccb)
+    items = []
+    for r in rows:
+        wid = str(r.get("knowledgeId") or "")
+        # 只呈现专题班（moduleType=6）；训练营二期
+        if r.get("moduleType") not in (6, "6"):
+            continue
+        items.append({
+            "id": wid,
+            "title": str(r.get("title") or ""),
+            "hours": r.get("knowledgeHours"),
+            "study_num": r.get("studyNum"),
+            "cover": r.get("photoUrl") or "",
+            "pc_url": r.get("pcUrl") or "",
+            "module_type": r.get("moduleType"),
+            "local_state": local_map.get(wid, ""),
+        })
+
+    if flag == 2:
+        _CT_LIST_CACHE[cache_key] = (time.time() + CT_LIST_TTL,
+                                     [dict(x) for x in items])
+    return {"ok": True, "items": items, "cached": False, "flag": flag}
+
+
+@app.post("/api/central-train/fill-gap")
+async def central_train_fill_gap():
+    """一键刷满年度集中培训学时（后台任务，秒回 job_id，前端轮询）。会员功能。"""
+    import uuid as _uuid
+    from services import central_train as ct_svc
+    ccb = _require_login()
+    existing = ct_svc.find_running(ccb)
+    if existing:
+        return {"ok": True, "job_id": existing["job_id"], "reuse": True}
+    job_id = str(_uuid.uuid4())
+    ct_svc.create_job(job_id, ccb)
+    asyncio.create_task(ct_svc.run_fill_gap(job_id, ccb, runner))
+    return {"ok": True, "job_id": job_id}
+
+
+@app.get("/api/central-train/fill-gap/{job_id}/status")
+async def central_train_fill_gap_status(job_id: str):
+    from services import central_train as ct_svc
+    ccb = _require_login()
+    job = ct_svc.get_job(job_id)
+    if not job or job.get("owner") != ccb:
+        return JSONResponse({"ok": False, "error": "任务不存在"}, status_code=404)
+    return {"ok": True, **job}
+
+
+# ==================== 网络自学独立页（年度学时，v5.4.1） ====================
+# 与集中培训页同构，但数据源是 knowledge/centre/list 分页广场（课程 mt1/微课 mt4），
+# capture 同步入库（非报名制）；本页只呈现微课（极速刷满主力），列表复用
+# /api/square/wk，刷满复用 /api/auto-fill-online-fast，此处仅加页面与学时口径。
+@app.get("/online-train", response_class=HTMLResponse)
+async def online_train_page(request: Request):
+    if not (get_current_ccb() and
+            await runner.is_user_logged_in(get_current_ccb())):
+        return templates.TemplateResponse(
+            "login.html", {"request": request, "error": ""})
+    return templates.TemplateResponse(
+        "online_train.html",
+        {"request": request,
+         "cn_name": await runner.get_cn_name(get_current_ccb())},
+    )
+
+
+@app.get("/api/online-train/hours")
+async def online_train_hours():
+    """网络自学年度学时（HomeV2 直读，失败降级空数据不阻断页面）。"""
+    ccb = _require_login()
+    client = await runner.client_for_user(ccb)
+    try:
+        h = await client.fetch_study_hours_home()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("online-train 学时读取失败：%s", exc)
+        return {"ok": False, "error": str(exc)[:200], "data": None}
+    finally:
+        await client.aclose()
+
+    def _f(v) -> float:
+        try:
+            return float(v or 0)
+        except (TypeError, ValueError):
+            return 0.0
+
+    # 目标优先取官网 selfStudyUpToHours；缺失/为 0 时回退保守目标 51
+    target = _f(h.get("selfStudyUpToHours")) or ONLINE_TARGET_HOURS
+    actual = _f(h.get("yearOnlDrtn"))
+    gap = round(max(0.0, target - actual), 2)
+    pct = round(actual / target * 100, 2) if target else 0.0
+    return {"ok": True, "data": {
+        "target": round(target, 2),
+        "actual": round(actual, 2),
+        "gap": gap,
+        "pct": min(100.0, pct),
+        "complete": gap <= 0,
+        "raw_name": h.get("cnName") or "",
+    }}
 
 
 @app.get("/api/workshops")
@@ -2548,14 +2980,42 @@ def build_overview(courses, videos, is_active) -> dict:
     return agg
 
 
-@app.get("/", response_class=HTMLResponse)
-async def index(request: Request):
-    if not (runner.current_ccb and
-            await runner.is_user_logged_in(runner.current_ccb)):
-        return templates.TemplateResponse(
-            "login.html", {"request": request, "error": ""}
-        )
-    ccb = runner.current_ccb
+# v5.5 新主页/看板独立页：抽出首页数据装配，供旧 / 与新 /home-v2、/learn-board 共用，
+# 保证三处 buckets/hours 口径完全一致，不重复实现。
+# v5.6.8：加 60s 进程内 TTL 缓存。该装配每次实时调 2 个建行远程学时接口（串行），
+# 是首页 SSR 回源 0.8~1.2s 的主因；学时/课程桶 60s 内复用，首页与 tab 切换显著提速。
+# key 按 ccb 隔离；并发同账号请求用 lock 合并，避免缓存击穿重复打建行。
+_HOME_PAYLOAD_TTL = 60.0
+_home_payload_cache: dict[str, tuple[float, dict]] = {}
+_home_payload_locks: dict[str, asyncio.Lock] = {}
+
+
+def _invalidate_home_payload(ccb: str | None = None) -> None:
+    """课程/视频状态变更后主动清首页装配缓存，避免 60s 内看到旧桶状态。
+    不传 ccb（如批量/账号不明确场景）则清空全部账号缓存。"""
+    if ccb is None:
+        _home_payload_cache.clear()
+    else:
+        _home_payload_cache.pop(ccb, None)
+
+
+async def _build_home_payload(ccb: str) -> dict:
+    now = time.time()
+    hit = _home_payload_cache.get(ccb)
+    if hit and now - hit[0] < _HOME_PAYLOAD_TTL:
+        return hit[1]
+    lock = _home_payload_locks.setdefault(ccb, asyncio.Lock())
+    async with lock:
+        # 双检：等锁期间可能已被别的请求填充
+        hit = _home_payload_cache.get(ccb)
+        if hit and time.time() - hit[0] < _HOME_PAYLOAD_TTL:
+            return hit[1]
+        payload = await _build_home_payload_uncached(ccb)
+        _home_payload_cache[ccb] = (time.time(), payload)
+        return payload
+
+
+async def _build_home_payload_uncached(ccb: str) -> dict:
     buckets = {"ready": [], "watching": [], "done": []}
     async with SessionLocal() as session:
         course_rows = (await session.execute(
@@ -2577,9 +3037,7 @@ async def index(request: Request):
             continue
         rec = overview[c.id]
         total, done, has_active = rec["total"], rec["done"], rec["active"]
-        bucket = _course_bucket(
-            total, done, has_active
-        )
+        bucket = _course_bucket(total, done, has_active)
         buckets[bucket].append({
             "id": c.id, "title": c.title, "total": total, "done": done,
             "kind": c.kind,
@@ -2589,6 +3047,31 @@ async def index(request: Request):
 
     hours_cards = []
     cn_name = ccb
+
+    # 基本培训（240 学时，PersonCenter 口径）：独立 try，失败不阻断集中/网络两项。
+    # 复用与 /api/basic-train/hours 相同的 fetch + compute 折算逻辑。
+    try:
+        from services.ccb_api import compute_basic_train_hours
+        bt_client = await runner.client_for_user(ccb)
+        try:
+            bt_raw = await bt_client.fetch_basic_train_hours()
+        finally:
+            await bt_client.aclose()
+        bt_calc = compute_basic_train_hours(
+            bt_raw.get("standardStudyScore"),
+            bt_raw.get("actualStudyScoreRate"))
+        if bt_calc["standard"] > 0:
+            hours_cards.append({
+                "name": "基本培训",
+                "done": bt_calc["actual"],
+                "target": bt_calc["standard"],
+                "gap": bt_calc["gap"],
+                "pct": min(100.0, bt_calc["rate_pct"]),
+                "source": "basic",
+            })
+    except Exception:  # noqa: BLE001
+        logger.warning("首页基本培训学时读取失败", exc_info=True)
+
     try:
         client = await runner.client_for_user(ccb)
         h = await client.fetch_study_hours_home()
@@ -2604,12 +3087,24 @@ async def index(request: Request):
                     "gap": round(max(0.0, target - done), 2),
                     "pct": min(100.0, pct)}
 
-        hours_cards = [
+        hours_cards += [
             _card("今年集中培训", "yearTrDrtn", "foucusUpToHours"),
             _card("今年网络自学", "yearOnlDrtn", "selfStudyUpToHours"),
         ]
     except Exception:  # noqa: BLE001
         logger.warning("学时读取失败", exc_info=True)
+
+    # 环形总进度：按三项培训目标学时(基本240/集中90/网络50)加权，
+    # 每项有效学时 = min(已完成, 目标)（达标即封顶为 1 份），加权完成率=有效和/目标和。
+    ring_pct = 0.0
+    if hours_cards:
+        total_target = sum(float(c.get("target") or 0) for c in hours_cards)
+        if total_target > 0:
+            effective = sum(
+                min(float(c.get("done") or 0), float(c.get("target") or 0))
+                for c in hours_cards
+            )
+            ring_pct = round(min(100.0, effective / total_target * 100), 1)
 
     if buckets["watching"]:
         default_tab = "watching"
@@ -2618,12 +3113,306 @@ async def index(request: Request):
     else:
         default_tab = "done"
 
+    return {"buckets": buckets, "default_tab": default_tab,
+            "cn_name": cn_name,
+            "concurrency": runner.concurrency, "hours_cards": hours_cards,
+            "ring_pct": ring_pct}
+
+
+@app.get("/", response_class=HTMLResponse)
+async def index(request: Request):
+    # v5.5 起默认首页切到新版（G10 液态玻璃）。未登录仍回登录页。
+    if not (get_current_ccb() and
+            await runner.is_user_logged_in(get_current_ccb())):
+        return templates.TemplateResponse(
+            "login.html", {"request": request, "error": ""}
+        )
+    ccb = get_current_ccb()
+    payload = await _build_home_payload(ccb)
+    hour = datetime.now(ZoneInfo("Asia/Shanghai")).hour
+    if hour < 6:
+        greeting = "夜深了"
+    elif hour < 11:
+        greeting = "早上好"
+    elif hour < 14:
+        greeting = "中午好"
+    elif hour < 18:
+        greeting = "下午好"
+    else:
+        greeting = "晚上好"
     return templates.TemplateResponse(
-        "index.html",
-        {"request": request, "buckets": buckets, "default_tab": default_tab,
-         "cn_name": cn_name,
-         "concurrency": runner.concurrency, "hours_cards": hours_cards},
+        "home_v2.html", {"request": request, "greeting": greeting, **payload},
     )
+
+
+# 旧版主页保留入口（供新旧对比/回滚，侧栏“旧版主页”指向这里）
+@app.get("/legacy", response_class=HTMLResponse)
+async def legacy_index(request: Request):
+    if not (get_current_ccb() and
+            await runner.is_user_logged_in(get_current_ccb())):
+        return templates.TemplateResponse(
+            "login.html", {"request": request, "error": ""}
+        )
+    ccb = get_current_ccb()
+    payload = await _build_home_payload(ccb)
+    return templates.TemplateResponse(
+        "index.html", {"request": request, **payload},
+    )
+
+
+# ==================== v5.5 新版主页（独立页，不动旧 /） ====================
+@app.get("/home-v2", response_class=HTMLResponse)
+async def home_v2(request: Request):
+    if not (get_current_ccb() and
+            await runner.is_user_logged_in(get_current_ccb())):
+        return templates.TemplateResponse(
+            "login.html", {"request": request, "error": ""}
+        )
+    ccb = get_current_ccb()
+    payload = await _build_home_payload(ccb)
+    # 时段问候：显式按东八区计算，不依赖容器系统时区（容器默认 UTC 会误判深夜/白天）
+    try:
+        hour = datetime.now(ZoneInfo("Asia/Shanghai")).hour
+    except Exception:  # noqa: BLE001
+        hour = time.localtime().tm_hour
+    if hour < 6:
+        greeting = "夜深了"
+    elif hour < 11:
+        greeting = "早上好"
+    elif hour < 14:
+        greeting = "中午好"
+    elif hour < 18:
+        greeting = "下午好"
+    else:
+        greeting = "晚上好"
+    return templates.TemplateResponse(
+        "home_v2.html",
+        {"request": request, "greeting": greeting, **payload},
+    )
+
+
+# v5.5 观看进度独立页：添加课程 + 三状态看板（从旧主页完整迁出）
+@app.get("/learn-board", response_class=HTMLResponse)
+async def learn_board(request: Request):
+    if not (get_current_ccb() and
+            await runner.is_user_logged_in(get_current_ccb())):
+        return templates.TemplateResponse(
+            "login.html", {"request": request, "error": ""}
+        )
+    ccb = get_current_ccb()
+    payload = await _build_home_payload(ccb)
+    return templates.TemplateResponse(
+        "learn_board.html", {"request": request, **payload},
+    )
+
+
+# v5.5 工具面板：AI 考试 + 二维码营销（其余功能二期接入）
+@app.get("/v2/tools", response_class=HTMLResponse)
+async def tools_v2_page(request: Request):
+    if not (get_current_ccb() and
+            await runner.is_user_logged_in(get_current_ccb())):
+        return templates.TemplateResponse(
+            "login.html", {"request": request, "error": ""})
+    return templates.TemplateResponse(
+        "tools_v2.html", {"request": request})
+
+
+# v5.5 我的：个人信息 + 会员卡（/api/status）+ 功能权限 + 关于 + 退出
+@app.get("/v2/mine", response_class=HTMLResponse)
+async def mine_v2_page(request: Request):
+    if not (get_current_ccb() and
+            await runner.is_user_logged_in(get_current_ccb())):
+        return templates.TemplateResponse(
+            "login.html", {"request": request, "error": ""})
+    return templates.TemplateResponse(
+        "mine_v2.html", {"request": request})
+
+
+# v5.5 会员兑换 v2：复用 redeem.js 与 /api/redeem、/api/status
+@app.get("/v2/redeem", response_class=HTMLResponse)
+async def redeem_v2_page(request: Request):
+    if not (get_current_ccb() and
+            await runner.is_user_logged_in(get_current_ccb())):
+        return templates.TemplateResponse(
+            "login.html", {"request": request, "error": ""})
+    return templates.TemplateResponse(
+        "redeem_v2.html", {"request": request})
+
+
+# ==================== v5.5 v2 子页面路由（返回键外壳，无侧边栏，接口与旧页共用） ====================
+async def _v2_denied(request: Request):
+    """v2 页统一登录校验，未登录返回登录页，已登录返回 None。"""
+    if not (get_current_ccb() and
+            await runner.is_user_logged_in(get_current_ccb())):
+        return templates.TemplateResponse(
+            "login.html", {"request": request, "error": ""})
+    return None
+
+
+@app.get("/v2/central-train", response_class=HTMLResponse)
+async def v2_central_train(request: Request):
+    denied = await _v2_denied(request)
+    if denied:
+        return denied
+    return templates.TemplateResponse(
+        "central_train_v2.html",
+        {"request": request,
+         "cn_name": await runner.get_cn_name(get_current_ccb())})
+
+
+@app.get("/v2/online-train", response_class=HTMLResponse)
+async def v2_online_train(request: Request):
+    denied = await _v2_denied(request)
+    if denied:
+        return denied
+    return templates.TemplateResponse(
+        "online_train_v2.html",
+        {"request": request,
+         "cn_name": await runner.get_cn_name(get_current_ccb())})
+
+
+@app.get("/v2/capture", response_class=HTMLResponse)
+async def v2_capture(request: Request, url: str = "", text: str = "", title: str = ""):
+    denied = await _v2_denied(request)
+    if denied:
+        return denied
+    target = url.strip()
+    if not target:
+        m = re.search(r"https?://\S+", text.strip())
+        target = m.group(0) if m else ""
+    return templates.TemplateResponse(
+        "capture_v2.html",
+        {"request": request, "url": target,
+         "cn_name": await runner.get_cn_name(get_current_ccb())})
+
+
+@app.get("/v2/exam", response_class=HTMLResponse)
+async def v2_exam(request: Request):
+    denied = await _v2_denied(request)
+    if denied:
+        return denied
+    ccb = get_current_ccb()
+    return templates.TemplateResponse(
+        "exam_v2.html",
+        {"request": request, "cn_name": await runner.get_cn_name(ccb)})
+
+
+@app.get("/v2/exam/bank", response_class=HTMLResponse)
+async def v2_exam_bank(request: Request):
+    denied = await _v2_denied(request)
+    if denied:
+        return denied
+    ccb = get_current_ccb()
+    return templates.TemplateResponse(
+        "bank_v2.html",
+        {"request": request, "cn_name": await runner.get_cn_name(ccb)})
+
+
+@app.get("/v2/qr-visit", response_class=HTMLResponse)
+async def v2_qr_visit(request: Request):
+    denied = await _v2_denied(request)
+    if denied:
+        return denied
+    return templates.TemplateResponse(
+        "qr_visit_v2.html", {"request": request, "cn_name": ""})
+
+
+@app.get("/v2/my-history", response_class=HTMLResponse)
+async def v2_my_history(request: Request):
+    denied = await _v2_denied(request)
+    if denied:
+        return denied
+    return templates.TemplateResponse(
+        "my_history_v2.html", {"request": request, "cn_name": ""})
+
+
+@app.get("/v2/play-settings", response_class=HTMLResponse)
+async def v2_play_settings(request: Request):
+    denied = await _v2_denied(request)
+    if denied:
+        return denied
+    return templates.TemplateResponse(
+        "play_settings_v2.html", {"request": request, "cn_name": ""})
+
+
+@app.get("/v2/ai-settings", response_class=HTMLResponse)
+async def v2_ai_settings(request: Request):
+    denied = await _v2_denied(request)
+    if denied:
+        return denied
+    return templates.TemplateResponse(
+        "ai_settings_v2.html", {"request": request, "cn_name": ""})
+
+
+@app.get("/v2/workshops", response_class=HTMLResponse)
+async def v2_workshops(request: Request):
+    denied = await _v2_denied(request)
+    if denied:
+        return denied
+    return templates.TemplateResponse(
+        "workshops_v2.html",
+        {"request": request,
+         "cn_name": await runner.get_cn_name(get_current_ccb())})
+
+
+@app.get("/v2/camps", response_class=HTMLResponse)
+async def v2_camps(request: Request):
+    denied = await _v2_denied(request)
+    if denied:
+        return denied
+    return templates.TemplateResponse(
+        "camps_v2.html", {"request": request, "cn_name": ""})
+
+
+@app.get("/v2/camps/{camp_id}", response_class=HTMLResponse)
+async def v2_camp_detail(camp_id: str, request: Request):
+    denied = await _v2_denied(request)
+    if denied:
+        return denied
+    return templates.TemplateResponse(
+        "camp_detail_v2.html",
+        {"request": request, "cn_name": "", "camp_id": camp_id})
+
+
+@app.get("/v2/search", response_class=HTMLResponse)
+async def v2_search(request: Request):
+    denied = await _v2_denied(request)
+    if denied:
+        return denied
+    return templates.TemplateResponse(
+        "search_v2.html",
+        {"request": request,
+         "cn_name": await runner.get_cn_name(get_current_ccb())})
+
+
+@app.get("/v2/square/{kind}", response_class=HTMLResponse)
+async def v2_square(kind: str, request: Request):
+    denied = await _v2_denied(request)
+    if denied:
+        return denied
+    page_name = SQUARE_PAGES.get(kind)
+    if page_name is None:
+        return JSONResponse({"error": "未知分类"}, status_code=404)
+    return templates.TemplateResponse(
+        "square_v2.html",
+        {"request": request,
+         "cn_name": await runner.get_cn_name(get_current_ccb()),
+         "page_name": page_name})
+
+
+@app.get("/v2/learn/{kind}", response_class=HTMLResponse)
+async def v2_learn(kind: str, request: Request):
+    denied = await _v2_denied(request)
+    if denied:
+        return denied
+    meta = LEARN_PAGES.get(kind)
+    if meta is None:
+        return JSONResponse({"error": "未知分类"}, status_code=404)
+    return templates.TemplateResponse(
+        "learn_v2.html",
+        {"request": request,
+         "cn_name": await runner.get_cn_name(get_current_ccb()),
+         "page_name": meta.get("name") if isinstance(meta, dict) else kind})
 
 
 # ==================== 详情 ====================
@@ -2738,6 +3527,7 @@ async def start_course_api(course_pk: int):
         await runner.start_workshop(course_pk, owner_ccb=ccb)
     else:
         await runner.start_course(course_pk, owner_ccb=ccb)
+    _invalidate_home_payload(ccb)
     return {"ok": True}
 
 
@@ -2749,6 +3539,7 @@ async def start_video_api(video_pk: int):
         if video is None or video.owner_ccb != ccb:
             return JSONResponse({"ok": False, "error": "无权访问"}, status_code=403)
     await runner.start_video(video_pk, owner_ccb=ccb)
+    _invalidate_home_payload(ccb)
     return {"ok": True}
 
 
@@ -2760,6 +3551,7 @@ async def pause_video_api(video_pk: int):
         if video is None or video.owner_ccb != ccb:
             return JSONResponse({"ok": False, "error": "无权访问"}, status_code=403)
     await runner.pause_video(video_pk)
+    _invalidate_home_payload(ccb)
     return {"ok": True}
 
 
@@ -2811,10 +3603,11 @@ async def clear_bucket(bucket: str = Form(...)):
             await session.delete(top)  # 级联删除子课程/视频
             n += 1
         await session.commit()
+    _invalidate_home_payload(ccb)
     return {"ok": True, "deleted": n}
 
 
-APP_VERSION = "v5.0.0"
+APP_VERSION = "v5.7.1"
 APP_NAME = "建行学习 · 所向无敌"
 
 
@@ -3025,7 +3818,8 @@ async def exam_start(arrangeId: str = Form(...), mapId: str = Form(...),
         st["message"] = "提交答案并交卷…"
         await er.submit_answered(paper2, arrangeId, answers, plan)
         stat = await _result_with_retry(er, paper2["userExamId"], arrangeId,
-                                        expect_answered=bool(answers), map_id=mapId)
+                                        expect_answered=bool(answers), map_id=mapId,
+                                        total=len(paper2.get("combinedQuestions", [])))
         st["score"] = {
             "score": stat.get("score"), "maxScore": stat.get("maxScore"),
             "isPass": stat.get("isPass"), "correctRate": stat.get("correctRate"),
@@ -3209,7 +4003,8 @@ async def exam_ai_start(arrangeId: str = Form(...), mapId: str = Form("")):
 
             stat = await _result_with_retry(
                 er, res["paper"]["userExamId"], arrangeId,
-                expect_answered=False, tries=12, gap=4, map_id=map_id)
+                expect_answered=False, tries=12, gap=4, map_id=map_id,
+                total=res.get("total"))
             st["score"] = {
                 "score": stat.get("score"), "maxScore": stat.get("maxScore"),
                 "isPass": stat.get("isPass"), "correctRate": stat.get("correctRate"),
@@ -3297,7 +4092,8 @@ async def _exam_submit_now(st, er, ctx):
     st["message"] = "提交答案并交卷…"
     await er.submit_answered(paper, arrange_id, answers, plan)
     stat = await _result_with_retry(er, paper["userExamId"], arrange_id,
-                                    expect_answered=bool(answers), map_id=map_id)
+                                    expect_answered=bool(answers), map_id=map_id,
+                                    total=len(paper.get("combinedQuestions", [])))
     st["score"] = {
         "score": stat.get("score"), "maxScore": stat.get("maxScore"),
         "isPass": stat.get("isPass"), "correctRate": stat.get("correctRate"),
@@ -3366,26 +4162,51 @@ def _safe_duration(total_q: int, paper: dict, exam_duration_min: int | None = No
     return max(BANK_MIN_WAIT, plan)
 
 
-async def _result_with_retry(er, user_exam_id, arrange_id, expect_answered=True,
-                             tries=12, gap=5, map_id=None, expect_rate=None):
-    """交卷后平台批改有延迟（markDate 晚于 submitTime 数秒~数分钟），
-    立即查 statistics 可能读到 0/空分。
+def _compute_correct_rate(stat: dict, total: int | None) -> int | None:
+    """用平台返回的各题型「答对几道」真实计算正确率（百分比，取整）。
 
-    判定“已批改”：statistics 返回 status=Done 且带 markDate（或 isPass 非空）。
-    轮询拿到已批改且 (非作答场 / 作答场分数>0) 即返回；
-    耗尽后用 submitted 历史接口按 userExamId 兜底取最终落库成绩，
-    避免把“批改中的临时 0 分”当成正式场成绩（曾导致 83 分显示成 0 分）。
+    建行 statistics 不返回 correctRate 字段（旧代码直接 get 恒为 None，
+    导致满分卷弹窗显示 0）。可用字段：correctSingleChoice /
+    correctMultiChoice / correctJudge。total 缺失或非正则返回 None（前端显示 -）。
     """
-    def _marked(stat):
-        return bool(stat) and stat.get("status") == "Done" and (
-            stat.get("markDate") or stat.get("isPass") is not None
-        )
+    if not total or total <= 0:
+        return None
+    correct = 0
+    found = False
+    for k in ("correctSingleChoice", "correctMultiChoice", "correctJudge"):
+        v = stat.get(k)
+        if isinstance(v, (int, float)):
+            correct += int(v)
+            found = True
+    if not found:
+        return None
+    return max(0, min(100, round(correct * 100 / total)))
 
-    last = {}
+
+async def _result_with_retry(er, user_exam_id, arrange_id, expect_answered=True,
+                             tries=12, gap=5, map_id=None, expect_rate=None,
+                             total=None):
+    """交卷后取成绩。v5.0.1 重写查分时序，根治「等待比答题还久」。
+
+    建行两套成绩接口（真机坐实）：
+    - statistics：提交后 ~0.3s 即返回准确 isPass 与各题型答对题数，
+      但其 score 恒为 0、status 长期 Submited，总分不算；
+    - submitted 历史：约 20s 后才落盘总分 score（status=Done、带 markDate）。
+
+    旧实现死等 statistics 变 Done+有分，必然拖到轮询耗尽（实测 2 分钟）。
+    新策略——每轮先 statistics 拿即时 isPass/正确数，再查历史接口等总分：
+    历史 Done 有分 → 立即返回（合并 statistics 的正确数算正确率）；
+    历史未落盘但 statistics 已有 isPass → 凭即时判定先返回，总分可能暂缺；
+    前密后疏轮询（2/2/3/3/5/5/8/8/10…），整体上限约 45s 而非傻等满。
+    """
+    # 前密后疏：批改通常 20s 内落盘，前段快速探、后段拉长省请求
+    delays = [2, 2, 3, 3, 5, 5, 8, 8, 10, 10, 10, 10]
+    last_stat: dict = {}
     hidden = False  # 考试设置了不允许查看成绩（isShowScore NoPermission）
-    for _ in range(tries):
+    for i in range(tries):
+        # 1) statistics：即时 isPass + 各题型正确数（score 恒 0，不用它判分）
         try:
-            stat = await er.result_score(user_exam_id, arrange_id)
+            last_stat = (await er.result_score(user_exam_id, arrange_id)) or {}
         except Exception as exc:  # noqa: BLE001
             # 交卷（204）已成功，仅查分被平台拒绝：该考试不开放成绩查看，
             # 不再重试（每轮都是同一个 400），按「已交卷、成绩隐藏」成功收尾。
@@ -3393,26 +4214,49 @@ async def _result_with_retry(er, user_exam_id, arrange_id, expect_answered=True,
                 hidden = True
                 break
             raise
-        last = stat or {}
-        score = last.get("score")
-        good = score is not None and (not expect_answered or score > 0)
-        if _marked(last) and good:
-            return last
-        await _aio_exam.sleep(gap)
+
+        # 2) 历史接口：批改落盘后的最终总分（约 20s 后才有）
+        hist: dict = {}
+        if map_id:
+            try:
+                hist = await er.history_score(arrange_id, map_id, user_exam_id) or {}
+            except Exception:  # noqa: BLE001
+                hist = {}
+        hs = hist.get("score")
+        hist_ready = (
+            hist.get("markDate") and hs is not None
+            and (not expect_answered or hs > 0)
+        )
+        if hist_ready:
+            merged = {**last_stat, **hist}
+            merged["correctRate"] = _compute_correct_rate(
+                {**last_stat, **hist}, total)
+            return merged
+
+        # 3) 总分未落盘，但 statistics 已有即时合格判定 → 先返回，不再干等
+        if last_stat.get("isPass") is not None:
+            last_stat["correctRate"] = _compute_correct_rate(last_stat, total)
+            return last_stat
+
+        if i < tries - 1:
+            await _aio_exam.sleep(delays[i] if i < len(delays) else gap)
 
     if hidden:
         return {"score_hidden": True}
 
-    # 兜底：历史接口的 score/isPass/markDate 是批改落库后的最终值
+    # 兜底：最后再试一次历史接口（覆盖轮询窗口外才落盘的情形）
     if map_id:
         try:
-            hist = await er.history_score(arrange_id, map_id, user_exam_id)
+            hist = await er.history_score(arrange_id, map_id, user_exam_id) or {}
             hs = hist.get("score")
             if hist.get("markDate") and hs is not None and (not expect_answered or hs > 0):
-                return {**last, **hist}
+                merged = {**last_stat, **hist}
+                merged["correctRate"] = _compute_correct_rate(merged, total)
+                return merged
         except Exception:  # noqa: BLE001
             pass
-    return last
+    last_stat["correctRate"] = _compute_correct_rate(last_stat, total)
+    return last_stat
 
 
 async def _do_submit(er, st, paper, answers, arrange_id, plan, map_id=None):
@@ -3430,7 +4274,8 @@ async def _do_submit(er, st, paper, answers, arrange_id, plan, map_id=None):
     st["message"] = "提交答案并交卷，等待平台批改…"
     await er.submit_answered(paper, arrange_id, answers, plan)
     stat = await _result_with_retry(er, paper["userExamId"], arrange_id,
-                                    expect_answered=bool(answers), map_id=map_id)
+                                    expect_answered=bool(answers), map_id=map_id,
+                                    total=len(paper.get("combinedQuestions", [])))
     st["score"] = {
         "score": stat.get("score"), "maxScore": stat.get("maxScore"),
         "isPass": stat.get("isPass"), "correctRate": stat.get("correctRate"),
@@ -3572,7 +4417,8 @@ async def exam_farm_start(arrangeId: str = Form(...), mapId: str = Form(...),
                         sc = await _result_with_retry(
                             er, paper["userExamId"], arrangeId,
                             expect_answered=bool(answers), tries=6, gap=5,
-                            map_id=mapId)
+                            map_id=mapId,
+                            total=len(paper.get("combinedQuestions", [])))
                         round_score = sc.get("score")
                         st["bank_scores"].append({"round": rnd, "score": round_score,
                                                   "cover": cov["rate"]})
@@ -3701,3 +4547,30 @@ async def bank_delete(arrangeIds: str = Form(...)):
         return JSONResponse({"ok": False, "error": "未指定题库"}, status_code=400)
     n = exam_bank.delete_banks(ids)
     return {"ok": True, "deletedQuestions": n, "deletedBanks": len(ids)}
+
+
+@app.post("/api/bank/import-history")
+async def bank_import_history(request: Request):
+    """从「可查看题库」的已考成绩自动整理题库（只读建行、不重新开考）。
+
+    body: {link: 考试介绍链接或裸 arrangeId}
+    """
+    ccb = _require_login()
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001
+        return JSONResponse({"ok": False, "error": "请求体格式错误"}, status_code=400)
+    raw = str((body or {}).get("link") or "").strip()
+    if not raw:
+        return JSONResponse({"ok": False, "error": "请粘贴考试链接"}, status_code=400)
+    from services.bank_import import import_bank_from_history, BankImportError
+    client = await runner.client_for_user(ccb)
+    try:
+        result = await import_bank_from_history(client, raw, ccb)
+        return result
+    except BankImportError as exc:
+        # 业务可预期错误（未开放/无交卷/无答案）：400 + 中文原因
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("bank import history failed")
+        return JSONResponse({"ok": False, "error": f"导入失败：{exc}"}, status_code=502)

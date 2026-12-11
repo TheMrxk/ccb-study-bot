@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>建行学习 · 所向无敌</title>
-  <link rel="stylesheet" href="/static/style.css?v=20261130b">
+  <link rel="stylesheet" href="/static/style.css?v=20261211s">
 <link rel="manifest" href="/manifest.webmanifest">
   <meta name="theme-color" content="#4a7bff">
   <link rel="apple-touch-icon" href="/static/icon-192.png">
@@ -25,10 +25,19 @@
 
   <nav class="sb-nav">
     <a class="sb-item active" href="/"><span class="sb-ico">🏠</span>主页</a>
+    <a class="sb-item" href="/search"><span class="sb-ico">🔎</span>全站搜索</a>
 
+    <div class="sb-group">
+      <div class="sb-item parent"><span class="sb-ico">🎓</span>基本培训<span class="sb-caret">▾</span></div>
+      <div class="sb-submenu">
+        <a class="sb-subitem" href="/basic-train">任务总览</a>
+        <a class="sb-subitem placeholder" href="#" data-placeholder="训练营线路二期上线，敬请期待">训练营（二期）</a>
+      </div>
+    </div>
     <div class="sb-group">
       <div class="sb-item parent"><span class="sb-ico">📘</span>集中培训<span class="sb-caret">▾</span></div>
       <div class="sb-submenu">
+        <a class="sb-subitem" href="/central-train">一键刷满</a>
         <a class="sb-subitem" href="/workshops">专题班</a>
         <a class="sb-subitem" href="/camps">训练营</a>
       </div>
@@ -37,6 +46,7 @@
     <div class="sb-group">
       <div class="sb-item parent"><span class="sb-ico">🌐</span>网络自学<span class="sb-caret">▾</span></div>
       <div class="sb-submenu">
+        <a class="sb-subitem" href="/online-train">一键刷满</a>
         <a class="sb-subitem" href="/square/course">课程</a>
         <a class="sb-subitem" href="/square/wk">微课</a>
       </div>
@@ -90,9 +100,9 @@
         <div class="hours-head">
           <div class="hours-card-title">{{ hc.name }}</div>
           {% if loop.index0 == 0 %}
-          <button id="btnScan" class="corner-scan" type="button" title="一键扫描集中培训课程">🔍 一键扫描</button>
+          <button id="btnCentralFill" class="corner-scan" type="button" title="一键刷满集中培训学时" onclick="location.href='/central-train'">⚡ 一键刷满</button>
           {% else %}
-          <button id="btnAutoFill" class="corner-scan" type="button" title="一键刷满网络自学学时">⚡ 一键刷满</button>
+          <button id="btnOnlineFill" class="corner-scan" type="button" title="一键刷满网络自学学时" onclick="location.href='/online-train'">⚡ 一键刷满</button>
           {% endif %}
         </div>
         <div class="hours-numbers">
@@ -101,7 +111,6 @@
         </div>
         <div class="bar"><i style="width:{{ hc.pct }}%"></i></div>
         <div class="hours-gap">还差 <b>{{ hc.gap }}</b> 学时 · {{ hc.pct }}%</div>
-        {% if loop.index0 == 0 %}<div id="scanMsg" class="msg scan-msg"></div>{% endif %}
       </div>
       {% endfor %}
     </section>
@@ -124,6 +133,16 @@
         </div>
         <p id="qrHint" class="add-hint">支持粘贴链接，或上传课程二维码自动识别</p>
       </form>
+
+      <div class="global-search">
+        <div class="global-search-label">🔎 不知道链接？全站搜索课程 / 微课 / 专题班</div>
+        <form id="globalSearchForm" class="global-search-row">
+          <input id="globalSearchInput" placeholder="输入关键词，如：党建、合规、反诈…"
+                 autocomplete="off">
+          <button class="btn primary" type="submit">搜索</button>
+        </form>
+      </div>
+
       <p id="addMsg" class="msg"></p>
     </section>
 
@@ -199,26 +218,7 @@
 
 <!-- 关于弹窗已收口到公共 /static/sidebar.js 动态注入，所有页面统一，首页不再单独写 -->
 
-<!-- 一键刷满网络学时 弹窗 -->
-<div class="modal-mask" id="autoFillModal">
-  <div class="modal-box">
-    <div class="modal-title">⚡ 一键刷满网络自学</div>
-    <div class="modal-body" id="autoFillBody">
-      <p>目标：刷满 <b>51</b> 学时（保守值，超出年度最低要求）。</p>
-      <p style="color:var(--ink-400);font-size:13px">
-        系统将自动选择课程广场前 30 节未学课程，按真实学时累加；不足部分用微课补齐，然后自动开始刷课。
-      </p>
-      <p class="af-tip">
-        🛏 <b>强烈建议优先使用「躺平模式」</b>：节奏稳、不挑课，最贴近真人学习，<b>安全不易被平台察觉</b>。极速模式火力全开虽快，但并发过猛容易触发风控——求稳就躺平，让它慢慢帮你刷完。
-      </p>
-    </div>
-    <div class="modal-footer" id="autoFillFooter">
-      <button class="btn" id="btnAutoFillCancel" type="button">取消</button>
-      <button class="btn primary af-mode-btn" id="btnAutoFillFast" type="button"><span class="af-ico">⚡</span>极速刷满</button>
-      <button class="btn primary af-mode-btn" id="btnAutoFillStart" type="button"><span class="af-ico">🛏</span>&thinsp;躺平模式</button>
-    </div>
-  </div>
-</div>
+<!-- 网络自学一键刷满已迁移到独立页 /online-train（v5.4.1），主页按钮直接跳转，旧弹窗移除 -->
 
 <!-- 版本公告弹窗（每次更新首次打开自动弹出） -->
 <div class="modal-mask" id="announceModal">
@@ -239,8 +239,8 @@
   </div>
 </div>
 
-<script src="/static/jsqr.min.js?v=20261130b"></script>
-<script src="/static/sidebar.js?v=20261130b"></script>
-<script src="/static/index.js?v=20261130b"></script>
+<script src="/static/jsqr.min.js?v=20261211s"></script>
+<script src="/static/sidebar.js?v=20261211s"></script>
+<script src="/static/index.js?v=20261211s"></script>
 </body>
 </html>
