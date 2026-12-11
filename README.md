@@ -47,7 +47,55 @@ progress verification.
 - **Credential safety**: username and password are used only in memory for the
   current login — never written to config files or printed in logs.
 
-## 📈 What's New (v3.36 → v4.18)
+## 📈 What's New
+
+### v5.5 → v5.7 (current: v5.7.1)
+
+**All-new interface (v5.6)**
+- Liquid-glass bottom navigation (Home / Learn / Tools / Me) with real
+  refraction, gracefully degrading to frosted blur on unsupported browsers.
+- Redesigned home: a blue hours-overview hero card with a ring progress meter,
+  showing basic / centralized / online training targets in one screen.
+- The left sidebar became a right-side drawer; all 21 pages restyled with zero
+  horizontal overflow on phones and PWA home-screen support.
+
+**Security architecture (v5.7.1)**
+- Identity moved from a process-global variable to a **per-request signed
+  session** (HMAC-signed HttpOnly + SameSite cookie), strictly isolating
+  concurrent accounts to eliminate identity mix-up and privilege crossing.
+- Login brute-force protection: 5 failures per source locks login for 1 minute;
+  expired/tampered sessions redirect to the login page.
+- Self-healing data-volume permissions on startup: directory 700, database and
+  secret files 600, surviving container rebuilds.
+
+**Hours manager (v5.3 → v5.4)**
+- Basic training: dashboard for the 2023–2027 240-hour cycle with real-time gap
+  calculation and one-click gap filling (with a 241-hour rounding safeguard).
+- Dedicated one-click "fill to target" pages for centralized and online
+  training: candidate pooling, shortest-first serial enrollment, auto-stop at
+  the gap.
+- Global search across courses / micro-lessons / workshops by keyword.
+
+**Performance (v5.6.7–v5.6.8)**
+- Server-side caching of home hours data (actively invalidated on actions, so
+  no stale data): ~300ms cold load down to near-zero on hit.
+- Service Worker static caching, lazy-loaded QR decoder, and idle prefetching
+  of bottom navigation.
+
+### v5.0 → v5.4
+
+**Centralized login & membership (v5.0)**
+- Platform login is consolidated into an independent authorization server: no
+  browser login-worker remains locally; the center logs in on the user's behalf
+  and returns a ticket. Credentials are used in-memory only, never stored or
+  logged.
+- Two tiers: non-members can browse, add courses, and study single lessons
+  (concurrency capped at 3); whole-course, whole-camp, exam, AI, and QR batch
+  capabilities are member-only via redeemable cards.
+- Private/self builds without a license server run every feature locally and
+  never contact the authorization server.
+
+### v3.36 → v4.18
 
 **Learning core**
 - Multi-account data isolation; switching accounts no longer mixes histories.
@@ -101,10 +149,13 @@ progress verification.
 ## 🧱 Tech Stack
 
 - Backend: Python · FastAPI · SQLAlchemy (async) · SQLite
-- Login: Playwright (in a separate login-worker container)
+- Login: centralized authorization server exchanges tickets (no local browser
+  login-worker; pure-API sessions)
+- Session: HMAC-signed cookie + contextvars per-request identity isolation
 - AI: unified OpenAI-compatible client (`aikit`), streaming + failover
-- Frontend: server-rendered pages + vanilla JavaScript
-- Deployment: Docker · Docker Compose
+- Frontend: server-rendered pages + vanilla JavaScript, liquid-glass web
+  components, PWA offline shell
+- Deployment: Docker · Docker Compose (core engines shipped as compiled `.so`)
 
 ---
 
@@ -122,11 +173,10 @@ progress verification.
 
 ### 2. Configuration
 
-Copy the `docker-compose.yml` and create a `.env` file in the same directory:
+Copy the `docker-compose.yml` and optionally create a `.env` file (you can skip
+it entirely to use the default port):
 
 ```dotenv
-CCB_USERNAME=your_username
-CCB_PASSWORD=your_password
 WEB_PORT=8090
 ```
 
@@ -136,9 +186,12 @@ WEB_PORT=8090
 docker compose up -d
 ```
 
-Open `http://localhost:8090` and log in. All data and cache stay in the local
-`./data` volume. Advanced actions in the official image require an authorized
-platform account (contact the author); read-only browsing is always available.
+Open `http://localhost:8090` and enter your platform credentials in the
+**login form** (credentials are used in-memory for this login only — never
+written to config, stored, or logged). All data stays in the local `./data`
+volume. Advanced actions in the official image require an authorized platform
+account (contact the author); read-only browsing and basic learning are always
+available.
 
 ---
 
